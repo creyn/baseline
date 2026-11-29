@@ -1,5 +1,5 @@
 # Versions are pinned: a new version can change every generated file.
 reportlab==5.1.0
-chardet==5.2.0
+charset-normalizer==3.5.2  # reportlab 5 needs it instead of chardet
 pillow==11.0.0
 pypdfium2==4.30.0
