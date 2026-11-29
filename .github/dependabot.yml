@@ -1,6 +1,7 @@
 # ADR-0013 point 6, refined by ADR-0020: dependencies are watched, new versions are proposed
 # only after a waiting time, majors one by one, and nothing is merged automatically.
 # Security updates ignore the waiting time; they are turned on in the repository settings, not here.
+# ADR-0021: at most four Dependabot pull requests are open at once (limits per entry below).
 # No npm entry: tools/diagrams and the spike have no dependencies. A nuget entry comes with the first .NET project.
 version: 2
 updates:
@@ -8,6 +9,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 14
     groups:
@@ -21,6 +23,8 @@ updates:
       - /evals/synthetic
     schedule:
       interval: monthly
+    # Usually the group of minor and patch updates and one major version (ADR-0021 point 3).
+    open-pull-requests-limit: 2
     cooldown:
       semver-patch-days: 7
       semver-minor-days: 14
@@ -29,10 +33,21 @@ updates:
       python:
         patterns: ['*']
         update-types: [minor, patch]
+      # ADR-0021 point 4: a major version is one pull request for every folder that pins it.
+      python-major:
+        patterns: ['*']
+        update-types: [major]
+        group-by: dependency-name
+    ignore:
+      # ADR-0021 point 5: openai 1.54 passes proxies=, which httpx 0.28 removed.
+      # Remove this entry in the pull request that raises openai to 1.55.3 or later.
+      - dependency-name: httpx
+        versions: ['>=0.28']
   - package-ecosystem: docker
     directory: /services/extractor
     schedule:
       interval: monthly
+    open-pull-requests-limit: 1
     cooldown:
       default-days: 14
     ignore:

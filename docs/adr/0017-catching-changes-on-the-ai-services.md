@@ -4,7 +4,7 @@ Date: 2026-11-24
 
 ## Status
 
-Accepted. Extends point 2 of [ADR-0004](0004-serverless-hosting-and-operations.md) (when evals run).
+Accepted. Extends point 2 of [ADR-0004](0004-serverless-hosting-and-operations.md) (when evals run). Point 2 is narrowed by [ADR-0021](0021-dependabot-pull-requests-without-live-evals.md): pull requests opened by Dependabot run the live evals only on demand.
 
 ## Context
 

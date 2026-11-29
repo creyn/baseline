@@ -3,7 +3,8 @@ name: Extraction evals (live)
 # Real Document Intelligence and Azure OpenAI on the synthetic documents (ADR-0004, ADR-0007).
 # Runs when the extractor, its contracts or the evals change, every Monday (to catch a change
 # of the model or the service on Azure's side), and on demand. Skipped until the owner has set
-# the Azure variables. Never touches storage or queues: the identity has roles on the two AI
+# the Azure variables, and on pull requests opened by Dependabot: those are run by hand on
+# their branch before the merge (ADR-0021). Never touches storage or queues: the identity has roles on the two AI
 # services only.
 on:
   pull_request:
@@ -31,12 +32,17 @@ jobs:
         env:
           SET: ${{ vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' && vars.DOCUMENT_INTELLIGENCE_ENDPOINT != '' && vars.AZURE_OPENAI_ENDPOINT != '' && vars.AZURE_OPENAI_DEPLOYMENT != '' }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          # The author of the pull request, not the actor: a re-run or a fix pushed by a person stays skipped.
+          DEPENDABOT: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' }}
         run: |
           if [ "$SET" != "true" ]; then
             echo "::notice::Live evals skipped, the Azure repository variables are not all set."
             echo "run=false" >> "$GITHUB_OUTPUT"
           elif [ "$FORK" = "true" ]; then
             echo "::notice::Live evals skipped for a pull request from a fork."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$DEPENDABOT" = "true" ]; then
+            echo "::notice::Live evals skipped for Dependabot. Run them by hand on this branch before the merge (ADR-0021)."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
