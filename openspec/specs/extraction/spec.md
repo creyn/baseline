@@ -144,8 +144,13 @@ Evals SHALL run the extractor's core on every synthetic document and compare the
 
 #### Scenario: Live run
 
-- **WHEN** a pull request changes the extractor, its contracts or the evals, or it is Monday, and the Azure variables are set
+- **WHEN** a pull request not opened by Dependabot changes the extractor, its contracts or the evals, or it is Monday, or a person starts the run, and the Azure variables are set
 - **THEN** evals run against Document Intelligence and gpt-5.4 mini on every form of every document, and the job summary shows each metric per document and form
+
+#### Scenario: Dependabot pull request
+
+- **WHEN** Dependabot opens or updates a pull request that changes the extractor, its contracts or the evals
+- **THEN** the live run is skipped with a notice, and a person can start it by hand on the branch (ADR-0021)
 
 #### Scenario: No Azure yet
 
