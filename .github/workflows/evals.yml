@@ -3,8 +3,8 @@ name: Extraction evals (live)
 # Real Document Intelligence and Azure OpenAI on the synthetic documents (ADR-0004, ADR-0007).
 # Runs when the extractor, its contracts or the evals change, every Monday (to catch a change
 # of the model or the service on Azure's side), and on demand. Skipped until the owner has set
-# the Azure variables, and on pull requests opened by Dependabot (ADR-0021): those are run on
-# demand on their branch when a review needs them. Never touches storage or queues: the identity has roles on the two AI
+# the Azure variables, and on pull requests opened by Dependabot: those are run by hand on
+# their branch before the merge (ADR-0021). Never touches storage or queues: the identity has roles on the two AI
 # services only.
 on:
   pull_request:
@@ -42,7 +42,7 @@ jobs:
             echo "::notice::Live evals skipped for a pull request from a fork."
             echo "run=false" >> "$GITHUB_OUTPUT"
           elif [ "$DEPENDABOT" = "true" ]; then
-            echo "::notice::Live evals skipped for Dependabot. Run them on demand on this branch if the review needs them."
+            echo "::notice::Live evals skipped for Dependabot. Run them by hand on this branch before the merge (ADR-0021)."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"

@@ -17,3 +17,4 @@ Check, in this order:
 5. **Tests.** New behaviour has a test that runs in CI without Azure.
 6. **Language.** Everything in the repository is in English, in plain, short sentences.
 7. **Design changes** (ADRs, diagrams, use cases): follow the "Design review" section of `AGENTS.md`. Check the ADRs against each other and against the diagram generators in `tools/diagrams`, walk the life of each document, result, user and message, and look for anything an earlier version left behind.
+8. **Dependency updates.** If the change touches `services/extractor/requirements.txt` or `evals/synthetic/requirements.txt`, a green live evals run exists on its last commit; on a Dependabot pull request it is started by hand (ADR-0021).

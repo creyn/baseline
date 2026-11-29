@@ -149,8 +149,8 @@ Evals SHALL run the extractor's core on every synthetic document and compare the
 
 #### Scenario: Dependabot pull request
 
-- **WHEN** Dependabot opens or updates a pull request that changes the extractor, its contracts or the evals
-- **THEN** the live run is skipped with a notice, and a person can start it by hand on the branch (ADR-0021)
+- **WHEN** a pull request opened by Dependabot changes the extractor, its contracts or the evals, whoever pushes to it or re-runs it
+- **THEN** the live run is skipped with a notice, and a person starts it by hand on the branch before the merge (ADR-0021)
 
 #### Scenario: No Azure yet
 

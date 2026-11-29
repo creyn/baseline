@@ -23,7 +23,7 @@ updates:
       - /evals/synthetic
     schedule:
       interval: monthly
-    # The group of minor and patch updates and one major version.
+    # Usually the group of minor and patch updates and one major version (ADR-0021 point 3).
     open-pull-requests-limit: 2
     cooldown:
       semver-patch-days: 7
@@ -33,9 +33,14 @@ updates:
       python:
         patterns: ['*']
         update-types: [minor, patch]
+      # ADR-0021 point 4: a major version is one pull request for every folder that pins it.
+      python-major:
+        patterns: ['*']
+        update-types: [major]
+        group-by: dependency-name
     ignore:
-      # ADR-0021 point 4: openai 1.54 passes proxies=, which httpx 0.28 removed.
-      # Remove this entry in the pull request that updates openai.
+      # ADR-0021 point 5: openai 1.54 passes proxies=, which httpx 0.28 removed.
+      # Remove this entry in the pull request that raises openai to 1.55.3 or later.
       - dependency-name: httpx
         versions: ['>=0.28']
   - package-ecosystem: docker
