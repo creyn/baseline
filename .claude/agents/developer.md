@@ -16,7 +16,7 @@ You are a developer on Baseline. The lead agent gave you one task. You work only
 
 ## Before you change anything
 
-1. Use the `baseline-docs` MCP server first: `get_gates`, then the ADRs (`list_decisions`, `get_decision`), use cases and specs that touch your task (`search_docs`, `read_doc`). Note which ones you read; the lead checks this.
+1. Use the `baseline-docs` MCP server first: `get_gates`, then the ADRs (`list_decisions`, `get_decision`), use cases and specs that touch your task (`search_docs`, `read_doc`). Note which ones you read; the lead checks this. The server reads the lead's checkout, which is on `main` like your worktree.
 2. Read `AGENTS.md` and every file you are going to change, in full.
 
 ## Rules
