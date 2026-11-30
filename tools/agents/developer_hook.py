@@ -12,22 +12,28 @@ import re
 import shlex
 import sys
 
-# Git subcommands that create commits or talk to the remote.
-GIT_BLOCKED = {"commit", "push", "merge", "cherry-pick", "revert", "rebase", "am", "pull"}
+# Git subcommands that create commits, move refs or talk to the remote.
+GIT_BLOCKED = {"commit", "push", "merge", "cherry-pick", "revert", "rebase", "am", "pull", "commit-tree", "update-ref"}
 # Git options that take a separate value before the subcommand.
 GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 SHELLS = {"sh", "bash", "zsh", "dash"}
-WRAPPERS = {"sudo", "env", "command", "exec", "nohup", "time", "xargs"}
+# Commands that run the command after them; their own options are skipped.
+WRAPPERS = {"sudo", "env", "command", "exec", "nohup", "time", "xargs", "timeout", "nice", "stdbuf"}
+# Wrapper options that take a separate value.
+WRAPPER_VALUE_OPTIONS = {"-u", "-g", "-s", "-k", "-n", "-o", "-e", "-I", "-L", "-P"}
+# Shell words that may stand before a command.
+KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "{", "}", "fi", "done", "time"}
+SEPARATORS = set(";&|()\n`")
 
 
 def segments(command):
-    """The simple commands in a command line, split at ; & | and newlines, as token lists."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()\n")
+    """The simple commands in a command line, split at ; & | ( ) ` and newlines, as token lists."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()\n`")
     lexer.whitespace_split = True
     lexer.whitespace = " \t\r"
     part = []
     for token in lexer:
-        if token and set(token) <= set(";&|()\n"):
+        if token and set(token) <= SEPARATORS:
             if part:
                 yield part
             part = []
@@ -40,26 +46,49 @@ def segments(command):
 def check(tokens):
     """The name of the blocked action in one simple command, or None."""
     i = 0
-    while i < len(tokens) and (re.match(r"^\w+=", tokens[i]) or os.path.basename(tokens[i]) in WRAPPERS):
-        i += 1
+    while i < len(tokens):
+        word = os.path.basename(tokens[i])
+        if tokens[i] in KEYWORDS or re.match(r"^\w+=", tokens[i]):
+            i += 1
+        elif word in WRAPPERS:
+            i += 1
+            while i < len(tokens) and tokens[i].startswith("-"):
+                i += 2 if tokens[i] in WRAPPER_VALUE_OPTIONS else 1
+            if word == "timeout" and i < len(tokens) and re.match(r"^[\d.]+[smhd]?$", tokens[i]):
+                i += 1
+        else:
+            break
     if i >= len(tokens):
         return None
     name = os.path.basename(tokens[i])
+    rest = tokens[i + 1:]
     if name == "gh":
         return "the GitHub CLI"
-    if name in SHELLS and "-c" in tokens[i + 1:]:
-        script = tokens[tokens.index("-c", i + 1) + 1:]
-        return blocked(script[0]) if script else None
+    if name == "eval":
+        return blocked(" ".join(rest))
+    if name in SHELLS:
+        for j, option in enumerate(rest):
+            if re.match(r"^-[a-z]*c[a-z]*$", option):  # -c, -lc, -ec ...
+                return blocked(rest[j + 1]) if j + 1 < len(rest) else None
+        return None
     if name != "git":
         return None
-    i += 1
-    while i < len(tokens) and tokens[i].startswith("-"):
-        option = tokens[i]
-        i += 2 if option in GIT_VALUE_OPTIONS else 1
-        if option == "-c" and i - 1 < len(tokens) and re.search(r"^alias\.", tokens[i - 1]):
+    j = 0
+    while j < len(rest) and rest[j].startswith("-"):
+        option = rest[j]
+        value = rest[j + 1] if option in GIT_VALUE_OPTIONS and j + 1 < len(rest) else option
+        if option.startswith("-c") and "alias." in value:
             return "git aliases"
-    if i < len(tokens) and tokens[i] in GIT_BLOCKED:
-        return f"git {tokens[i]}"
+        j += 2 if option in GIT_VALUE_OPTIONS else 1
+    if j >= len(rest):
+        return None
+    sub = rest[j]
+    if sub in GIT_BLOCKED:
+        return f"git {sub}"
+    if sub == "config" and any(t.startswith("alias.") for t in rest[j + 1:]):
+        return "git aliases"
+    if sub == "branch" and any(t in ("-f", "--force", "-M", "-C") for t in rest[j + 1:]):
+        return "git branch --force"
     return None
 
 

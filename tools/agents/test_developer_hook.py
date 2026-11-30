@@ -17,7 +17,12 @@ class Blocked(unittest.TestCase):
                         "gh pr create", "gh", "echo x; gh api repos", "/usr/bin/gh pr list", "(gh pr view)",
                         "sh -c 'git push'", 'bash -c "git commit -m x"', '"gh" pr create',
                         "FOO=1 git push", "sudo git push", "xargs gh pr close", "git -c alias.x=push x",
-                        "git status && git push", "echo 'unbalanced"]:
+                        "git status && git push", "echo 'unbalanced",
+                        "if true; then git push; fi", "for x in a; do gh pr list; done", "{ git push; }",
+                        "! git push", 'bash -lc "git push"', "bash -ec 'git commit -m x'", "env -i git push",
+                        "sudo -u x git push", "command -p git push", "timeout 60 git push", "nice git push",
+                        "eval git push", "echo `gh pr list`", "git -calias.x=push x",
+                        "git config alias.ci commit && git ci", "git commit-tree abc", "git branch -f main x"]:
             with self.subTest(command=command):
                 self.assertIsNotNone(blocked(command))
 
