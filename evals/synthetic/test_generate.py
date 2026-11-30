@@ -48,7 +48,8 @@ class GenerateTest(unittest.TestCase):
     def test_environment_records_the_pinned_pypdfium2_version(self):
         # pypdfium2 5 removed V_PYPDFIUM2; this fails clearly if the replacement is not what we read.
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'requirements.txt')) as f:
-            pin = next(l.split('==')[1].split()[0] for l in f if l.startswith('pypdfium2=='))
+            pin = next((line.split('==')[1].split()[0] for line in f if line.startswith('pypdfium2==')), None)
+        self.assertIsNotNone(pin, 'no pypdfium2 pin in requirements.txt')
         env = generate.environment()
         self.assertIn(pin, env['pypdfium2'])
         self.assertTrue(env['pdfium'].strip())
