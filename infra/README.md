@@ -9,10 +9,13 @@ Everything Baseline runs on Azure, as Bicep at resource-group scope ([ADR-0004](
 | Document Intelligence, Azure OpenAI with the pinned model | extraction (ADR-0007, ADR-0017); local auth off |
 | Log Analytics, Application Insights | logs and telemetry without content (ADR-0015); local auth off |
 | Container Apps environment and `ca-baseline-extractor` | the extractor, scaled on the `extract` queue, to zero when idle |
+| Action group `ag-baseline-owner`, metric alerts on Azure OpenAI tokens and Document Intelligence calls per hour | the owner is e-mailed when AI usage jumps (ADR-0023) |
 | Identities `id-baseline-extractor`, `-evals`, `-smoke` | one per caller, each with roles on what it uses only |
 
 **The smoke test's user** is `019ac000-0000-7000-8000-000000000001`, a fictional UUIDv7 that no real user gets (ours carry the time of sign-up, and its time part is 2025-11-26, before any real user). Its blobs hold only synthetic documents.
 
 The deploying identity, the resource group (in Sweden Central; the Bicep allows no other region) and the GitHub `production` environment are made once by the owner; they are not in the Bicep, because the Bicep runs as that identity.
+
+**Alert e-mail.** The address is personal data, so it is not in the repository. Set the variable `ALERT_EMAIL` of the GitHub `production` environment; the workflow passes it as the Bicep parameter `alertEmail` and stops before building the image when it is empty. The thresholds are the parameters `openAiTokensPerHourAlert` and `documentIntelligenceCallsPerHourAlert` (starting values).
 
 Compile and lint without Azure: `az bicep build --file infra/main.bicep`.

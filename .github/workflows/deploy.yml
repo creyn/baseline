@@ -28,6 +28,7 @@ jobs:
       - id: check
         env:
           MAIN: ${{ github.ref == 'refs/heads/main' }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
           SET: ${{ vars.DEPLOY_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' && vars.AZURE_RESOURCE_GROUP != '' && vars.OIDC_SUBJECT_PREFIX != '' }}
         run: |
           if [ "$MAIN" != "true" ]; then
@@ -37,6 +38,10 @@ jobs:
             echo "::notice::Deployment skipped, the production environment variables are not all set."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
+            if [ -z "$ALERT_EMAIL" ]; then
+              echo "::error::The variable ALERT_EMAIL of the production environment is empty. Set it to the owner's address for the usage alerts (ADR-0023), then run the workflow again."
+              exit 1
+            fi
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -76,10 +81,13 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Deploy the Bicep
         id: deploy
+        env:
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
         run: |
           az deployment group create -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "deploy-${GITHUB_RUN_ID}" \
             -f infra/main.bicep \
             -p extractorImage="${{ needs.image.outputs.image }}" githubSubjectPrefix="${{ vars.OIDC_SUBJECT_PREFIX }}" \
+            alertEmail="$ALERT_EMAIL" \
             --query properties.outputs -o json > outputs.json
           for k in storageAccountUrl serviceBusNamespace smokeClientId smokeUserId evalsClientId documentIntelligenceEndpoint openAiEndpoint; do
             echo "$k=$(jq -r ".$k.value" outputs.json)" >> "$GITHUB_OUTPUT"
