@@ -124,6 +124,17 @@ class Extract(unittest.TestCase):
         self.assertEqual(blob['pages'][0]['words'][12]['text'], 'ug/dI*')  # the reading stays in the words
         self.assertEqual(text_checks.problems(blob), [])
 
+    def test_a_decimal_comma_read_as_a_point_becomes_the_known_unit(self):
+        page = copy.deepcopy(fakes.IRON_PAGE)
+        page[12]['text'] = 'ml/min/1.73m2*'  # OCR read "ml/min/1,73m2*"
+        answer = fakes.iron_answer()
+        answer['results'][1]['unit'] = 'ml/min/1.73m2'
+        blob, _, llm = run([page], answer)
+        self.assertEqual(len(llm.calls), 1)
+        self.assertEqual(blob['results'][1]['unit'], 'ml/min/1,73m2')
+        self.assertEqual(blob['pages'][0]['words'][12]['text'], 'ml/min/1.73m2*')
+        self.assertEqual(text_checks.problems(blob), [])
+
     def test_a_word_left_out_of_the_range_is_found_on_the_page(self):
         answer = fakes.iron_answer()
         answer['results'][0]['rangeWords'] = ['p1w8', 'p1w10']  # "-" left out
