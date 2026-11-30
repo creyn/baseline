@@ -2,7 +2,8 @@ name: Deploy
 
 # Builds the extractor's image, deploys infra/main.bicep to the production group and runs the smoke test
 # (ADR-0004, ADR-0019). On main when the extractor, its contracts or the infrastructure change, and on
-# demand. Skipped until the owner has set the production environment. No secrets: OIDC only.
+# demand. Skipped until the owner has set the production environment. No credentials: OIDC only. The one secret is the
+# owner's alert address (ADR-0023), kept as a secret so the public logs mask it.
 on:
   push:
     branches: [main]
@@ -28,7 +29,7 @@ jobs:
       - id: check
         env:
           MAIN: ${{ github.ref == 'refs/heads/main' }}
-          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           SET: ${{ vars.DEPLOY_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' && vars.AZURE_RESOURCE_GROUP != '' && vars.OIDC_SUBJECT_PREFIX != '' }}
         run: |
           if [ "$MAIN" != "true" ]; then
@@ -39,7 +40,7 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             if [ -z "$ALERT_EMAIL" ]; then
-              echo "::error::The variable ALERT_EMAIL of the production environment is empty. Set it to the owner's address for the usage alerts (ADR-0023), then run the workflow again."
+              echo "::error::The secret ALERT_EMAIL of the production environment is empty. Set it to the owner's address for the usage alerts (ADR-0023), then run the workflow again."
               exit 1
             fi
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -82,7 +83,7 @@ jobs:
       - name: Deploy the Bicep
         id: deploy
         env:
-          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
         run: |
           az deployment group create -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "deploy-${GITHUB_RUN_ID}" \
             -f infra/main.bicep \

@@ -23,9 +23,9 @@ The controls so far act late or inside the API only:
 
 We choose option 2.
 
-1. One action group with one e-mail receiver. The address is a Bicep parameter without a default, passed by the deployment workflow from the variable `ALERT_EMAIL` of the `production` environment. It is not in the repository (personal data). The workflow stops when the variable is empty, so a deployment never leaves the owner without alerts.
+1. One action group with one e-mail receiver. The address is a secure Bicep parameter without a default, passed by the deployment workflow from the secret `ALERT_EMAIL` of the `production` environment. It is not in the repository (personal data). It is a secret, not a variable, because the repository is public and GitHub prints variables in the Actions logs but masks secrets; it is an address, not a credential, so OIDC stays the only way to sign in (G6). The workflow stops when it is empty, so a deployment never leaves the owner without alerts. Later alerts (the dead-letter and SQL alerts of ADR-0004) use the same action group.
 2. Azure OpenAI: metric `TokenTransaction` (processed inference tokens, prompt plus generated), Total over one hour, above 1,000,000 tokens (a starting value).
-3. Document Intelligence: metric `TotalCalls`, Total over one hour, above 500 calls (a starting value).
+3. Document Intelligence: metric `TotalCalls`, Total over one hour, above 500 calls (a starting value). It counts calls, not billed pages; whether the polls for a result count too is to check.
 4. Both thresholds are Bicep parameters. They are changed after the first real weeks of use.
 
 Facts from Microsoft Learn, supported metrics of `Microsoft.CognitiveServices/accounts` (checked 2026-11-30):
@@ -33,9 +33,12 @@ Facts from Microsoft Learn, supported metrics of `Microsoft.CognitiveServices/ac
 - `TotalCalls` is "Total number of calls", Count, Total. The page says not to use it for Azure OpenAI and does not say it is emitted for kind `FormRecognizer`: to check on the first deployment.
 - Which `evaluationFrequency` values a metric alert allows is not stated: to check. `PT15M` is used.
 
-Facts from the Azure Monitor pricing page (checked 2026-11-30): 10 monitored metric time series a month and 1,000 e-mails a month are free. Two alerts on one series each stay inside them.
+Facts from the Azure Monitor pricing page (checked 2026-11-30): 10 monitored metric time series a month and 1,000 e-mails a month are free. Two alerts on one series each use 2 of the 10 free series; the two metric alerts ADR-0004 plans would make 4.
 
 ## Consequences
+
+- Action groups and metric alerts are global resources. They hold the owner's address and see metric values and resource ids only, never health data, so G2 is not touched.
+- The first deployment is checked by hand: both metrics show values after an eval run, and the run stays below the thresholds ([infra/README.md](../../infra/README.md)).
 
 - A jump in AI usage reaches the owner within about an hour, before the budget alert.
 - If `TotalCalls` is not emitted for Document Intelligence, that alert never fires. The first deployment must show the metric in the portal.

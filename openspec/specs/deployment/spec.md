@@ -49,7 +49,7 @@ After each deployment, a synthetic document SHALL go through the deployed extrac
 
 ### Requirement: Usage of the AI services is alerted
 
-The deployment SHALL create metric alerts that e-mail the owner when Azure OpenAI tokens or Document Intelligence calls in one hour exceed their thresholds (ADR-0023). The address SHALL come from the `ALERT_EMAIL` variable of the `production` environment, never from the repository.
+The deployment SHALL create metric alerts that e-mail the owner when Azure OpenAI tokens or Document Intelligence calls in one hour exceed their thresholds (ADR-0023). The address SHALL come from the `ALERT_EMAIL` secret of the `production` environment, never from the repository, and SHALL NOT appear in logs or in the deployment history.
 
 #### Scenario: No address set
 
