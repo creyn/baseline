@@ -26,6 +26,7 @@ The gates G1 to G6 are defined once, in [docs/decision-criteria.md](docs/decisio
 - **Failure handling:** every message receiver is idempotent (Service Bus Basic has no duplicate detection). Status changes are forward-only (`UPDATE … WHERE status = …`). No database transaction spans an external call.
 - **Tests run in CI.** Development happens on a small VPS without .NET or Docker, so the pipeline is the build. Keep tests runnable without Azure (emulators in containers).
 - **Workflows:** every action is pinned to a full commit SHA, with its version in a comment (`uses: owner/action@<sha> # v1.2.3`). Dependabot proposes new pins and dependencies every month, after a waiting time, majors one by one, at most four pull requests open at once; security updates come at once. Live evals skip Dependabot pull requests; one that changes the extractor's or the generator's requirements needs a green run started by hand before the merge ([ADR-0021](docs/adr/0021-dependabot-pull-requests-without-live-evals.md)). Nothing is merged automatically: a Dependabot pull request gets CI, a review and the owner's merge like any other ([ADR-0020](docs/adr/0020-dependency-updates-after-a-waiting-time.md)). CodeQL runs on every pull request ([ADR-0013](docs/adr/0013-application-security-baseline.md), point 6).
+- **Team:** the lead agent gives each task to a `developer` subagent, at most three at once, reviews the result, commits, pushes and opens the pull request ([ADR-0022](docs/adr/0022-a-lead-agent-and-developer-subagents.md)).
 - **Review:** before opening a pull request, run the `reviewer` subagent on the branch.
 - **Language:** everything in the repository is in English, in plain, short sentences. The only exception is the text the family sees in the UI, including the consent text: it is Polish and lives in the UI's locale files ([ADR-0002](docs/adr/0002-languages-dotnet-python-and-typescript.md)).
 
@@ -47,6 +48,7 @@ Before a design change (an ADR, a diagram, a use case) is shown to the owner or 
 | [.claude/settings.json](.claude/settings.json) | Claude Code hook: runs the scan before an agent commits or pushes, and blocks `--no-verify`. |
 | [.githooks/pre-commit](.githooks/pre-commit) | The same scan for people. Enable once per clone: `git config core.hooksPath .githooks`. |
 | [.claude/agents/reviewer.md](.claude/agents/reviewer.md) | Review subagent: privacy, gates, ADRs, failure handling, tests. |
+| [.claude/agents/developer.md](.claude/agents/developer.md) | Developer subagent: one task in its own worktree, reads the documentation through MCP first, reports to the lead. A hook ([tools/agents/developer_hook.py](tools/agents/developer_hook.py)) blocks commit, push and the GitHub CLI. |
 | [contracts/](contracts/README.md) | JSON Schemas of the messages and blobs between services, with examples and the text blob checks. Every service tests what it sends against them. |
 | [infra/](infra/README.md) | Bicep of every Azure resource, deployed by `.github/workflows/deploy.yml` with a smoke test ([ADR-0019](docs/adr/0019-deployment-with-bicep-and-a-smoke-test.md)). |
 | [tools/docs-mcp/server.py](tools/docs-mcp/server.py) | Local MCP server with the project documentation: ADRs, gates, use cases, search. Read-only: documentation files that Git does not ignore. Claude Code starts it from [.mcp.json](.mcp.json) in the repository folder. |
@@ -56,6 +58,7 @@ Running the tests:
 ```sh
 python3 -m unittest discover -s tools/privacy
 python3 -m unittest discover -s tools/docs-mcp
+python3 -m unittest discover -s tools/agents
 python3 -m unittest discover -s contracts        # needs contracts/requirements.txt; CI has it
 python3 -m unittest discover -s services/extractor -t services/extractor   # adapters need its requirements.txt; CI has it
 python3 -m unittest discover -s evals/synthetic   # the generator tests need requirements.txt; CI has it

@@ -21,6 +21,8 @@ jobs:
           python-version: '3.12'
       - name: Scanner tests
         run: python -m unittest discover -s tools/privacy -v
+      - name: Developer hook tests
+        run: python -m unittest discover -s tools/agents -v
       - name: Scan the pull request
         if: github.event_name == 'pull_request'
         run: python tools/privacy/scan.py --diff origin/${{ github.base_ref }}
