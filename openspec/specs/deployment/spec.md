@@ -54,7 +54,7 @@ The deployment SHALL create metric alerts that e-mail the owner when Azure OpenA
 #### Scenario: No address set
 
 - **WHEN** a deployment starts and `ALERT_EMAIL` is empty
-- **THEN** the workflow fails before the image is built, with a message naming the variable
+- **THEN** the workflow fails before the image is built, with a message naming the secret
 
 #### Scenario: A usage jump
 

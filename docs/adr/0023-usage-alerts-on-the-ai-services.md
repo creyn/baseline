@@ -4,7 +4,7 @@ Date: 2026-11-30
 
 ## Status
 
-Proposed. Adds to the alert table in point 7 of the second decision of [ADR-0004](0004-serverless-hosting-and-operations.md). The rest of that ADR stands.
+Accepted (2026-12-01, after the check of the first deployment below). Adds to the alert table in point 7 of the second decision of [ADR-0004](0004-serverless-hosting-and-operations.md). The rest of that ADR stands.
 
 ## Context
 
@@ -30,7 +30,8 @@ We choose option 2.
 
 Facts from Microsoft Learn, supported metrics of `Microsoft.CognitiveServices/accounts` (checked 2026-11-30):
 - `TokenTransaction` is "Processed Inference Tokens", Count, Total.
-- `TotalCalls` is "Total number of calls", Count, Total. The page says not to use it for Azure OpenAI and does not say it is emitted for kind `FormRecognizer`: to check on the first deployment.
+- `TotalCalls` is "Total number of calls", Count, Total. The page says not to use it for Azure OpenAI and does not say it is emitted for kind `FormRecognizer`. It is: the portal shows it for Document Intelligence (checked 2026-12-01, see Consequences).
+- The portal shows the display names: "Processed Inference Tokens" and "Total Calls" (checked 2026-12-01).
 - Which `evaluationFrequency` values a metric alert allows is not stated: to check. `PT15M` is used.
 
 Facts from the Azure Monitor pricing page (checked 2026-11-30): 10 monitored metric time series a month and 1,000 e-mails a month are free. Two alerts on one series each use 2 of the 10 free series; the two metric alerts ADR-0004 plans would make 4.
@@ -38,9 +39,7 @@ Facts from the Azure Monitor pricing page (checked 2026-11-30): 10 monitored met
 ## Consequences
 
 - Action groups and metric alerts are global resources. They hold the owner's address and see metric values and resource ids only, never health data, so G2 is not touched.
-- The first deployment is checked by hand: both metrics show values after an eval run, and the run stays below the thresholds ([infra/README.md](../../infra/README.md)).
-
-- A jump in AI usage reaches the owner within about an hour, before the budget alert.
-- If `TotalCalls` is not emitted for Document Intelligence, that alert never fires. The first deployment must show the metric in the portal.
+- The first deployment is checked by hand: both metrics show values after an eval run, and the run stays below the thresholds ([infra/README.md](../../infra/README.md)). Checked 2026-12-01 by the owner: an hour with live evals peaked at about 250,000 tokens and about 140 Document Intelligence calls, so `TotalCalls` is emitted for Document Intelligence and both alerts have headroom.
+- A jump in AI usage reaches the owner within about an hour, before the budget alert. A slower leak that stays below the hourly thresholds is left to the budget alert.
 - The thresholds are guesses. A normal import or eval run must stay below them; if it does not, raise them in the parameters.
 - No new cost within the free units above. These two alerts are not in the table of ADR-0004.
