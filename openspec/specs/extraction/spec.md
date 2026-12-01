@@ -19,7 +19,7 @@ The extractor SHALL send all pages of a version to Document Intelligence `prebui
 
 For the name, the value, the unit and the range of every result, the LLM MUST return the ids of the words it read them from. The extractor MUST reject a result whose text does not equal those words, after removing spaces and a trailing footnote marker, with these rules:
 
-- A unit read with OCR misreadings that can stand for only one known unit is accepted as that unit; the words keep the reading.
+- A unit read with OCR misreadings (including a decimal comma read as a point) that can stand for only one known unit is accepted as that unit; the words keep the reading.
 - When a name or a range does not equal its listed words, the extractor looks for the text on the page from the first listed word, and may skip only marks (an accreditation mark, a procedure code) and words in another column. The text is never changed.
 - A value printed together with its unit in one word ("18ng/ml") must be the whole number at the start of that word.
 - A range with more than one band MUST have kind `text` and no bounds.
@@ -41,6 +41,11 @@ The retry gets the problems without page text. When the retry is worse than the 
 
 - **WHEN** OCR reads "tys/ul" and the model returns the unit "tys/µl"
 - **THEN** the check passes
+
+#### Scenario: A decimal comma read as a point
+
+- **WHEN** OCR reads the unit "ml/min/1.73m2" and the model returns it as read
+- **THEN** the check passes and the unit is stored as the known "ml/min/1,73m2"; the words keep the reading
 
 #### Scenario: The method line glued to a range
 

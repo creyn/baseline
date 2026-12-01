@@ -221,6 +221,28 @@ class TextBlob(unittest.TestCase):
         r['unit'] = 'mg/dl'  # not what the words can stand for
         self.assertEqual(text_checks.problems(self.doc), ['result 1: unit: does not equal its words'])
 
+    def test_a_decimal_comma_read_as_a_point_is_the_known_unit(self):
+        k = text_checks.known_unit
+        self.assertEqual(k('ml/min/1.73m2'), 'ml/min/1,73m2')
+        self.assertEqual(k('mI/min/1.73m2*'), 'ml/min/1,73m2')  # with another misreading and a footnote marker
+        self.assertEqual(k('mL/min/1.73m2'), 'mL/min/1,73m2')
+        self.assertIsNone(k('ml/min/1,73m2'))  # read right
+        self.assertEqual([k(u) for u in ('mg/dl', 'ng/ml', 'tys/µl', 's', '%', 'mm/h')], [None] * 6)  # no comma, unchanged
+        self.pages_word('p1w3', 'ml/min/1.73m2')
+        r = self.doc['results'][0]
+        r['unit'] = 'ml/min/1,73m2'
+        self.assertEqual(text_checks.problems(self.doc), [])
+        self.assertTrue(text_checks.unit_matches('ml/min/1,73m2', 'ml/min/1.73m2'))
+        self.assertFalse(text_checks.unit_matches('ml/min/1,73m2', 'ml/min/1.74m2'))
+
+    def test_the_decimal_point_does_not_make_two_units_one(self):
+        reads = {}
+        for unit in text_checks.KNOWN_UNITS:
+            for read in text_checks._misreadings(unit):
+                reads.setdefault(read, set()).add(unit)
+        self.assertEqual([r for r, units in reads.items() if len(units) > 1], [])
+        self.assertNotIn('ml/min/1.73m2', text_checks.KNOWN_UNITS)
+
     def test_a_misread_unit_in_one_word_with_the_value(self):
         self.pages_word('p1w2', '18ug/dl')
         r = self.doc['results'][0]

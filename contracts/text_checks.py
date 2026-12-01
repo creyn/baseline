@@ -21,7 +21,8 @@ def normalise(text):
 
 
 # Units as laboratories print them. OCR misreads some characters in them: "µ" as "u" or the
-# Greek "μ", "l" as "I", "1" or "i" ("mln" as "min"), "I" as "l" or "1" ("µIU" as "ulU").
+# Greek "μ", "l" as "I", "1" or "i" ("mln" as "min"), "I" as "l" or "1" ("µIU" as "ulU"), and the decimal comma
+# as a point ("ml/min/1,73m2" as "ml/min/1.73m2"). A laboratory that really prints "1.73" gets the comma form.
 # A unit read with such misreadings is replaced by the known unit it can only come from.
 _KNOWN = (
     '%', 'fl', 'pg', 'g/dl', 'g/l', 'g/ml', 'mg/dl', 'mg/l', 'mg/g', 'µg/dl', 'µg/l', 'µg/ml', 'ng/ml', 'ng/dl',
@@ -31,7 +32,7 @@ _KNOWN = (
 )
 # Each unit also with a capital "L" for litre ("mg/dL", "tys/µL"), as many laboratories print it.
 KNOWN_UNITS = _KNOWN + tuple(sorted({re.sub(r'l\b', 'L', u) for u in _KNOWN} - set(_KNOWN)))
-_MISREAD = {'µ': 'µuμ', 'l': 'lI1i', 'I': 'Il1'}
+_MISREAD = {'µ': 'µuμ', 'l': 'lI1i', 'I': 'Il1', ',': ',.'}
 # A band of a range: a bound with a comparison ("<190", ">=14,0") or an interval ("0-20", "30 - 400").
 _BAND = re.compile(r'[<>≤≥]=?\s*\d[\d,.]*|\d[\d,.]*\s*[-–—]\s*\d')
 # Dates, times and year spans ("2019-08-31", "8:00-10:00", "2019-2021") are not bands.
