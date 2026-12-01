@@ -11,6 +11,8 @@ Everything Baseline runs on Azure, as Bicep at resource-group scope ([ADR-0004](
 | Container Apps environment and `ca-baseline-extractor` | the extractor, scaled on the `extract` queue, to zero when idle |
 | Action group `ag-baseline-owner`, metric alerts on Azure OpenAI tokens and Document Intelligence calls per hour | the owner is e-mailed when AI usage jumps (ADR-0023) |
 | Identities `id-baseline-extractor`, `-evals`, `-smoke` | one per caller, each with roles on what it uses only |
+| Logic App `la-baseline-pause` (own identity), action group `ag-baseline-pause` | the pause switch of the cost limit (ADR-0024) |
+| `subscription.bicep`: custom role "Baseline AI pause", its assignments, budget `budget-baseline` | run once by the owner (see below) |
 
 **The smoke test's user** is `019ac000-0000-7000-8000-000000000001`, a fictional UUIDv7 that no real user gets (ours carry the time of sign-up, and its time part is 2025-11-26, before any real user). Its blobs hold only synthetic documents.
 
@@ -20,4 +22,43 @@ The deploying identity, the resource group (in Sweden Central; the Bicep allows 
 
 **After the first deployment with the alerts**, open both AI resources in the portal (Metrics) and check that `TokenTransaction` (shown as "Processed Inference Tokens") and `TotalCalls` ("Total Calls") show values after an eval run, and that the run stays below the thresholds (ADR-0023). Done 2026-12-01.
 
-Compile and lint without Azure: `az bicep build --file infra/main.bicep`.
+Compile and lint without Azure: `az bicep build --file infra/main.bicep` and the same for `infra/subscription.bicep`.
+
+## Cost limit and pause switch (ADR-0024)
+
+The goal is about 15 EUR a month. Cost data is 8 to 24 hours late and a budget is evaluated every 24 hours, so the limit is soft: the pause can come up to about two days after the money is spent. The fast warning is the hourly alert of ADR-0023 (500,000 tokens).
+
+**What happens** (budget `budget-baseline`, amount 15, a parameter, in the subscription's billing currency; to check: expected EUR):
+
+| Cost | What happens |
+|---|---|
+| 50 % and 80 % actual | e-mail from `ag-baseline-owner` |
+| 100 % forecast | e-mail from `ag-baseline-owner` |
+| 100 % actual | e-mail, and `ag-baseline-pause` starts `la-baseline-pause`: it deletes the model deployment and sets `publicNetworkAccess` of Document Intelligence to `Disabled` |
+
+The pause deletes no resource group and no data. A second run does no harm. Container Apps cannot be scaled to zero maximum replicas (the minimum is 1), and they cost about 0 idle, so they stay.
+
+**Set up, once** (the owner, after the Deploy workflow has deployed `la-baseline-pause`; needs Owner or User Access Administrator on the subscription, because the deploying identity cannot create roles):
+
+```sh
+az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<production group> budgetStartDate=$(date +%Y-%m-01)
+```
+
+Run it again only when `subscription.bicep` changes. Then delete the old budget of 10 in the portal (Cost Management, Budgets), or two budgets run side by side.
+
+**Resume** after a pause:
+
+```sh
+gh workflow run deploy.yml -R creyn/baseline --ref main
+```
+
+The Deploy workflow recreates the model deployment and sets `publicNetworkAccess` back to `Enabled`; the smoke test must pass. While the month's actual cost stays above 100 %, the next daily evaluation may pause again (to check: whether a threshold notifies once per period or on every evaluation). To stay resumed, raise `budgetAmount` and run the command above, or wait for the next month.
+
+**While paused:**
+- The extractor still reads its queue. Calls to the AI services fail, retry, and end as `Failed` messages or in the dead-letter queue (no alert on it yet; ADR-0004 plans one).
+- The Monday live evals fail. That is expected; they use the same services.
+- Storage, queues and all data are untouched.
+
+**Test the switch** (after the first deployment, when nothing important is running): in the portal open `ag-baseline-pause` and use Test action group, or open `la-baseline-pause` and Run trigger. Check in the run history that both steps ran, that the model deployment is gone and that Document Intelligence refuses calls. Then resume (above) and see the smoke test green. To check on this first test: that the identity signs in, that the status check for a 404 works, and how long the network change takes to apply.
+
+**Ceilings** (starting values): the model capacity is 20 thousand tokens a minute (`openAiCapacity`), the hourly token alert 500,000. After the deployment, run the live evals once by hand to see that no request is rejected for rate; if one is, raise `openAiCapacity`.

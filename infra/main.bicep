@@ -13,8 +13,8 @@ param extractorImage string
 @description('GitHub repository subject prefix for OIDC, in the immutable-id form GitHub sends, e.g. repo:owner@123/baseline@456.')
 param githubSubjectPrefix string
 
-@description('Azure OpenAI deployment capacity in thousands of tokens per minute.')
-param openAiCapacity int = 50
+@description('Azure OpenAI deployment capacity in thousands of tokens per minute. A ceiling on cost (ADR-0024): one extraction request is about 11,000 tokens and the live evals send them one after another. A starting value, checked by a live eval run after the deployment.')
+param openAiCapacity int = 20
 
 @description('The model and its pinned version (ADR-0007, ADR-0017).')
 param openAiModel string = 'gpt-5.4-mini'
@@ -28,8 +28,8 @@ param smokeUserId string = '019ac000-0000-7000-8000-000000000001'
 @secure()
 param alertEmail string
 
-@description('Azure OpenAI tokens (prompt plus generated) in one hour above which the owner is e-mailed. A starting value (ADR-0023).')
-param openAiTokensPerHourAlert int = 1000000
+@description('Azure OpenAI tokens (prompt plus generated) in one hour above which the owner is e-mailed. A starting value (ADR-0023), lowered by ADR-0024: at 20,000 tokens a minute one hour cannot take more than 1.2 million.')
+param openAiTokensPerHourAlert int = 500000
 
 @description('Document Intelligence calls in one hour above which the owner is e-mailed. A starting value (ADR-0023).')
 param documentIntelligenceCallsPerHourAlert int = 500
@@ -291,6 +291,106 @@ resource documentIntelligenceCallsAlert 'Microsoft.Insights/metricAlerts@2018-03
       ]
     }
     actions: [{ actionGroupId: ownerAlerts.id }]
+  }
+}
+
+// ------------------------------------------------------------------ pause switch (ADR-0024)
+// The budget (infra/subscription.bicep) calls this action group at 100 % of the monthly amount. The Logic App
+// deletes the model deployment and closes the network of Document Intelligence, so neither AI service can
+// bill any more. It deletes no resource group and no data. Running it twice does no harm.
+// Resume: run the Deploy workflow again; this file declares both settings (ADR-0024).
+// The Logic App signs in with its own system-assigned identity. The custom role it needs is made by
+// infra/subscription.bicep, because the deploying identity cannot create roles.
+var armBase = '${environment().resourceManager}subscriptions/${subscription().subscriptionId}/resourceGroups/${resourceGroup().name}/providers/Microsoft.CognitiveServices/accounts'
+var pauseAuthentication = {
+  type: 'ManagedServiceIdentity'
+  audience: environment().resourceManager
+}
+
+resource pauseApp 'Microsoft.Logic/workflows@2019-05-01' = {
+  name: 'la-${name}-pause'
+  location: location
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    state: 'Enabled'
+    definition: {
+      '$schema': 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#'
+      contentVersion: '1.0.0.0'
+      triggers: {
+        manual: {
+          type: 'Request'
+          kind: 'Http'
+          inputs: { schema: {} } // the action group sends the common alert schema; the content is not used
+        }
+      }
+      actions: {
+        Delete_model: {
+          type: 'Http'
+          inputs: {
+            method: 'DELETE'
+            uri: '${armBase}/${openAi.name}/deployments/${model.name}?api-version=2024-10-01'
+            authentication: pauseAuthentication
+          }
+          runAfter: {}
+        }
+        Disable_document_intelligence: {
+          type: 'Http'
+          inputs: {
+            method: 'PATCH'
+            uri: '${armBase}/${documentIntelligence.name}?api-version=2024-10-01'
+            headers: { 'Content-Type': 'application/json' }
+            body: { properties: { publicNetworkAccess: 'Disabled' } } // to check: PATCH of this property, and how long it takes to apply
+            authentication: pauseAuthentication
+          }
+          runAfter: { Delete_model: ['Succeeded', 'Failed'] } // a failed delete must not skip the second step
+        }
+        // A 404 on the delete means it was paused already: fine. Anything else fails the run.
+        Check_result: {
+          type: 'If'
+          expression: {
+            and: [
+              {
+                or: [
+                  { equals: ['@actions(\'Delete_model\').status', 'Succeeded'] }
+                  { equals: ['@actions(\'Delete_model\').outputs.statusCode', 404] } // to check: the property name
+                ]
+              }
+              { equals: ['@actions(\'Disable_document_intelligence\').status', 'Succeeded'] }
+            ]
+          }
+          actions: {}
+          else: {
+            actions: {
+              Fail: {
+                type: 'Terminate'
+                inputs: { runStatus: 'Failed', runError: { code: 'PauseFailed', message: 'The pause did not finish. Check the two steps above.' } }
+              }
+            }
+          }
+          runAfter: { Disable_document_intelligence: ['Succeeded', 'Failed'] }
+        }
+      }
+      outputs: {}
+    }
+  }
+}
+
+// The trigger URL carries a signature. It goes only into the action group below: never to an output, a log
+// or the repository.
+resource pauseAlerts 'Microsoft.Insights/actionGroups@2023-01-01' = {
+  name: 'ag-${name}-pause'
+  location: 'global'
+  properties: {
+    groupShortName: 'blpause' // at most 12 characters
+    enabled: true
+    logicAppReceivers: [
+      {
+        name: 'pause'
+        resourceId: pauseApp.id
+        callbackUrl: listCallbackUrl(resourceId('Microsoft.Logic/workflows/triggers', pauseApp.name, 'manual'), '2019-05-01').value
+        useCommonAlertSchema: true
+      }
+    ]
   }
 }
 
