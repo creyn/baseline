@@ -283,7 +283,7 @@ resource documentIntelligenceCallsAlert 'Microsoft.Insights/metricAlerts@2018-03
           name: 'calls'
           criterionType: 'StaticThresholdCriterion'
           metricNamespace: 'Microsoft.CognitiveServices/accounts'
-          metricName: 'TotalCalls' // to check: that kind FormRecognizer emits it, and whether result polls count
+          metricName: 'TotalCalls' // emitted for kind FormRecognizer (checked 2026-12-01); to check: whether result polls count
           operator: 'GreaterThan'
           threshold: documentIntelligenceCallsPerHourAlert
           timeAggregation: 'Total'
