@@ -84,6 +84,7 @@ resource budget 'Microsoft.Consumption/budgets@2024-08-01' = { // to check: 2026
         operator: 'GreaterThanOrEqualTo'
         threshold: 50
         thresholdType: 'Actual'
+        contactEmails: [] // the address is in the action group, not in the repository
         contactGroups: [ownerGroup]
       }
       actual80: {
@@ -91,6 +92,7 @@ resource budget 'Microsoft.Consumption/budgets@2024-08-01' = { // to check: 2026
         operator: 'GreaterThanOrEqualTo'
         threshold: 80
         thresholdType: 'Actual'
+        contactEmails: [] // the address is in the action group, not in the repository
         contactGroups: [ownerGroup]
       }
       actual100: {
@@ -98,6 +100,7 @@ resource budget 'Microsoft.Consumption/budgets@2024-08-01' = { // to check: 2026
         operator: 'GreaterThanOrEqualTo'
         threshold: 100
         thresholdType: 'Actual'
+        contactEmails: [] // the address is in the action group, not in the repository
         contactGroups: [ownerGroup, pauseGroup] // the pause switch
       }
       forecast100: {
@@ -105,6 +108,7 @@ resource budget 'Microsoft.Consumption/budgets@2024-08-01' = { // to check: 2026
         operator: 'GreaterThanOrEqualTo'
         threshold: 100
         thresholdType: 'Forecasted'
+        contactEmails: [] // the address is in the action group, not in the repository
         contactGroups: [ownerGroup]
       }
     }
