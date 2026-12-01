@@ -37,7 +37,7 @@ Facts checked on Microsoft Learn on 2026-12-01:
 
 **Where the pause is built:**
 1. **Everything in `main.bicep`.** The deploying identity cannot create the custom role, and the budget is at subscription scope. Widening that identity (Owner on the subscription) is rejected.
-2. **`main.bicep` for the Logic App and the action group, and a new `infra/subscription.bicep` for the role, its assignments and the budget**, run once by the owner. The deploying identity stays as it is.
+2. **`main.bicep` for the Logic App and the action group, and a new `infra/subscription.bicep` for two custom roles, their assignments and the budget**, run once by the owner. The deploying identity stays as it is.
 
 Scores on [decision-criteria.md](../decision-criteria.md); the other criteria barely differ:
 
@@ -79,7 +79,7 @@ Option 2 for the ceiling, option 2 for the limit, option 2 for the place.
 - **Worst case, stated plainly.** With 20 thousand tokens a minute, Azure OpenAI can process at most 28.8M tokens a day. All of it as input at 0.825 USD per 1M (Azure Retail Prices API, Sweden Central, gpt-5.4 mini Data Zone input, checked 2026-12-01; output is 4.95) would be about 24 USD a day; with output tokens, more. Two days of that is several times 15 EUR. The cap is the ceiling and the speed of the pause, not the amount. The hourly alert (500,000 tokens) warns within about an hour and is the fast control; the budget is the slow one.
 - Document Intelligence has no capacity ceiling here. Its hourly call alert (500, [ADR-0023](0023-usage-alerts-on-the-ai-services.md)) and the pause are what limit it.
 - While paused, imports do not wait. The extractor still takes each message from its queue, its calls to the AI services fail, and after the retries the version ends as `Failed`, `Failed (timeout)` or in the dead-letter queue ([ADR-0005](0005-asynchronous-import-pipeline.md), points 6 and 7). After the resume the user presses Retry ([ADR-0016](0016-retry-replaces-a-failed-version.md)). The dead-letter alert of ADR-0004 will report the dead letters once it is built.
-- A push to `main` while paused fails the deploy job on purpose, so the pause stays until the owner resumes.
+- A push to `main` while paused (Document Intelligence `Disabled` or no model deployment, so a half-done pause counts too) fails the deploy job on purpose, so the pause stays until the owner resumes.
 - The provider `Microsoft.Logic` must be registered on the subscription by the owner before the merge; the deploying identity cannot register providers, and without it the next deployment fails.
 - One more step for the owner: `subscription.bicep` is run by hand, because creating a role and a subscription budget needs rights the deploying identity must not have ([ADR-0019](0019-deployment-with-bicep-and-a-smoke-test.md)).
 - The budget at 10 in the portal must be deleted by hand, or two budgets run side by side.

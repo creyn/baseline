@@ -29,9 +29,9 @@ The Logic App calls Azure Resource Manager with its system-assigned identity (HT
 |---|---|---|
 | `infra/main.bicep` | the Deploy workflow | `la-baseline-pause`, `ag-baseline-pause`, the lower ceilings |
 | `infra/subscription.bicep` | the owner, once and when it changes | roles "Baseline AI pause model" (delete the deployment, OpenAI account only) and "Baseline AI pause network" (change the account, Document Intelligence only), the budget |
-| `infra/pause-roles.bicep` | module of the file above | the role on the two AI accounts |
+| `infra/pause-roles.bicep` | module of the file above | each role on its one AI account |
 
-- The role has four actions only (`accounts/read`, `accounts/write`, `accounts/deployments/read`, `accounts/deployments/delete`) and is assignable at the production group only. Names are `guid()`, so a second run changes nothing.
+- The model role has `accounts/deployments/read` and `accounts/deployments/delete`, the network role `accounts/read` and `accounts/write`; both are assignable at the production group only. Names are `guid()`, so a second run changes nothing.
 - The Logic App must exist before `subscription.bicep` runs, because the assignment needs its principal id. The AI account names use the same suffix as `main.bicep`.
 - The trigger URL carries a signature. `listCallbackUrl` reads it at deployment, it goes only into the action group, and no output, log or file holds it.
 

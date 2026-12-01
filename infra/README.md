@@ -66,7 +66,7 @@ Run step 2 again only when `subscription.bicep` changes. Notes:
 gh workflow run deploy.yml -R creyn/baseline --ref main
 ```
 
-The Deploy workflow recreates the model deployment and sets `publicNetworkAccess` back to `Enabled`; the smoke test must pass. Only a run started by hand resumes: while Document Intelligence is `Disabled`, a push to `main` makes the deploy job fail with a message and deploy nothing, so a routine deployment never undoes a pause.
+The Deploy workflow recreates the model deployment and sets `publicNetworkAccess` back to `Enabled`; the smoke test must pass. Only a run started by hand resumes: while Document Intelligence is `Disabled` or the model deployment is missing (even after a half-done pause), a push to `main` makes the deploy job fail with a message and deploy nothing, so a routine deployment never undoes a pause.
 
 Before a resume within the month, raise `budgetAmount` in `subscription.bicep` and run step 2 above. To check whether a threshold notifies once per period or on every daily evaluation: if on every evaluation, the budget pauses again the next day; if once per period, nothing pauses again until the next month and only the hourly alert protects. Or wait for the next month.
 

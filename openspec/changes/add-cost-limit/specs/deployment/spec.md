@@ -43,5 +43,5 @@ Running the Deploy workflow by hand (workflow_dispatch) SHALL recreate the model
 
 #### Scenario: A push to main while paused
 
-- **WHEN** a push to `main` starts the Deploy workflow and `publicNetworkAccess` of Document Intelligence is `Disabled`
+- **WHEN** a push to `main` starts the Deploy workflow and `publicNetworkAccess` of Document Intelligence is `Disabled` or the OpenAI account has no model deployment
 - **THEN** the deploy job fails with a message naming the cost limit and the resume command, and nothing is deployed
