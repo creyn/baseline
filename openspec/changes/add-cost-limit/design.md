@@ -28,7 +28,7 @@ The Logic App calls Azure Resource Manager with its system-assigned identity (HT
 | File | Deployed by | Holds |
 |---|---|---|
 | `infra/main.bicep` | the Deploy workflow | `la-baseline-pause`, `ag-baseline-pause`, the lower ceilings |
-| `infra/subscription.bicep` | the owner, once and when it changes | role "Baseline AI pause", the budget |
+| `infra/subscription.bicep` | the owner, once and when it changes | roles "Baseline AI pause model" (delete the deployment, OpenAI account only) and "Baseline AI pause network" (change the account, Document Intelligence only), the budget |
 | `infra/pause-roles.bicep` | module of the file above | the role on the two AI accounts |
 
 - The role has four actions only (`accounts/read`, `accounts/write`, `accounts/deployments/read`, `accounts/deployments/delete`) and is assignable at the production group only. Names are `guid()`, so a second run changes nothing.

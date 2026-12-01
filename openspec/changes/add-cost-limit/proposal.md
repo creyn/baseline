@@ -8,7 +8,8 @@ The owner wants Azure cost to stay at about 15 EUR a month. Pay-As-You-Go has no
 
 - **Ceilings:** Azure OpenAI capacity from 50 to 20 thousand tokens a minute; the hourly token alert from 1,000,000 to 500,000.
 - **`infra/main.bicep`:** the Logic App `la-baseline-pause` (system-assigned identity) and the action group `ag-baseline-pause`.
-- **`infra/subscription.bicep` and `infra/pause-roles.bicep` (new):** the custom role "Baseline AI pause", its assignment on the two AI accounts, and the budget `budget-baseline`. Run once by the owner.
+- **`infra/subscription.bicep` and `infra/pause-roles.bicep` (new):** two custom roles ("Baseline AI pause model" and "Baseline AI pause network"), each assigned on one AI account, and the budget `budget-baseline`. Run once by the owner.
+- **`deploy.yml`:** a routine deployment fails while Document Intelligence is `Disabled`; only a run by hand resumes.
 - **CI:** builds `infra/subscription.bicep` with the same warning check.
 - **Runbook** in [infra/README.md](../../../infra/README.md): thresholds, pause, resume, test, what fails while paused.
 

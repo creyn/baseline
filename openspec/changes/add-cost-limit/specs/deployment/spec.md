@@ -20,7 +20,7 @@ The model deployment SHALL have a capacity of at most 20 thousand tokens a minut
 
 ### Requirement: A pause switch for the paid AI services
 
-The pause action group SHALL start a Logic App that deletes the model deployment and sets `publicNetworkAccess` of Document Intelligence to `Disabled`, with its own managed identity and a custom role limited to the two AI accounts. It MUST NOT delete a resource group or any data, and running it twice MUST do no harm.
+The pause action group SHALL start a Logic App that deletes the model deployment and sets `publicNetworkAccess` of Document Intelligence to `Disabled`, with its own managed identity and two custom roles: one to delete the model deployment on the Azure OpenAI account only, one to change the Document Intelligence account on that account only. It MUST NOT delete a resource group or any data, and running it twice MUST do no harm.
 
 #### Scenario: The pause runs
 
@@ -34,9 +34,14 @@ The pause action group SHALL start a Logic App that deletes the model deployment
 
 ### Requirement: Resume with one command
 
-Running the Deploy workflow SHALL recreate the model deployment and set `publicNetworkAccess` of Document Intelligence back to `Enabled`, and the smoke test SHALL pass.
+Running the Deploy workflow by hand (workflow_dispatch) SHALL recreate the model deployment and set `publicNetworkAccess` of Document Intelligence back to `Enabled`, and the smoke test SHALL pass. A run that is not started by hand MUST NOT deploy while Document Intelligence is `Disabled`.
 
 #### Scenario: After a pause
 
-- **WHEN** the owner runs the Deploy workflow on `main`
+- **WHEN** the owner runs the Deploy workflow on `main` by hand
 - **THEN** the smoke test passes
+
+#### Scenario: A push to main while paused
+
+- **WHEN** a push to `main` starts the Deploy workflow and `publicNetworkAccess` of Document Intelligence is `Disabled`
+- **THEN** the deploy job fails with a message naming the cost limit and the resume command, and nothing is deployed

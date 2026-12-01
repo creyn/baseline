@@ -299,12 +299,13 @@ resource documentIntelligenceCallsAlert 'Microsoft.Insights/metricAlerts@2018-03
 // deletes the model deployment and closes the network of Document Intelligence, so neither AI service can
 // bill any more. It deletes no resource group and no data. Running it twice does no harm.
 // Resume: run the Deploy workflow again; this file declares both settings (ADR-0024).
-// The Logic App signs in with its own system-assigned identity. The custom role it needs is made by
-// infra/subscription.bicep, because the deploying identity cannot create roles.
-var armBase = '${environment().resourceManager}subscriptions/${subscription().subscriptionId}/resourceGroups/${resourceGroup().name}/providers/Microsoft.CognitiveServices/accounts'
+// The Logic App signs in with its own system-assigned identity. The two custom roles it needs are made by
+// infra/subscription.bicep, because the deploying identity cannot create roles. While the services are paused,
+// the Deploy workflow refuses a push to main and resumes only on demand (ADR-0024).
+var armBase = '${az.environment().resourceManager}subscriptions/${subscription().subscriptionId}/resourceGroups/${resourceGroup().name}/providers/Microsoft.CognitiveServices/accounts'
 var pauseAuthentication = {
   type: 'ManagedServiceIdentity'
-  audience: environment().resourceManager
+  audience: az.environment().resourceManager
 }
 
 resource pauseApp 'Microsoft.Logic/workflows@2019-05-01' = {
@@ -331,6 +332,7 @@ resource pauseApp 'Microsoft.Logic/workflows@2019-05-01' = {
             uri: '${armBase}/${openAi.name}/deployments/${model.name}?api-version=2024-10-01'
             authentication: pauseAuthentication
           }
+          operationOptions: 'DisableAsyncPattern' // no polling of operation URLs outside the accounts
           runAfter: {}
         }
         Disable_document_intelligence: {
@@ -342,9 +344,10 @@ resource pauseApp 'Microsoft.Logic/workflows@2019-05-01' = {
             body: { properties: { publicNetworkAccess: 'Disabled' } } // to check: PATCH of this property, and how long it takes to apply
             authentication: pauseAuthentication
           }
-          runAfter: { Delete_model: ['Succeeded', 'Failed'] } // a failed delete must not skip the second step
+          operationOptions: 'DisableAsyncPattern'
+          runAfter: { Delete_model: ['Succeeded', 'Failed', 'TimedOut', 'Skipped'] } // whatever the delete did, the second step runs
         }
-        // A 404 on the delete means it was paused already: fine. Anything else fails the run.
+        // The delete is fine when it succeeded (2xx, including 202 and 204) or answered 404 (paused already). Anything else fails the run.
         Check_result: {
           type: 'If'
           expression: {
@@ -375,6 +378,11 @@ resource pauseApp 'Microsoft.Logic/workflows@2019-05-01' = {
   }
 }
 
+resource pauseTrigger 'Microsoft.Logic/workflows/triggers@2019-05-01' existing = {
+  parent: pauseApp
+  name: 'manual'
+}
+
 // The trigger URL carries a signature. It goes only into the action group below: never to an output, a log
 // or the repository.
 resource pauseAlerts 'Microsoft.Insights/actionGroups@2023-01-01' = {
@@ -387,7 +395,7 @@ resource pauseAlerts 'Microsoft.Insights/actionGroups@2023-01-01' = {
       {
         name: 'pause'
         resourceId: pauseApp.id
-        callbackUrl: listCallbackUrl(resourceId('Microsoft.Logic/workflows/triggers', pauseApp.name, 'manual'), '2019-05-01').value
+        callbackUrl: pauseTrigger.listCallbackUrl().value
         useCommonAlertSchema: true
       }
     ]

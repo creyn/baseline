@@ -12,7 +12,7 @@ Everything Baseline runs on Azure, as Bicep at resource-group scope ([ADR-0004](
 | Action group `ag-baseline-owner`, metric alerts on Azure OpenAI tokens and Document Intelligence calls per hour | the owner is e-mailed when AI usage jumps (ADR-0023) |
 | Identities `id-baseline-extractor`, `-evals`, `-smoke` | one per caller, each with roles on what it uses only |
 | Logic App `la-baseline-pause` (own identity), action group `ag-baseline-pause` | the pause switch of the cost limit (ADR-0024) |
-| `subscription.bicep`: custom role "Baseline AI pause", its assignments, budget `budget-baseline` | run once by the owner (see below) |
+| `subscription.bicep`: custom roles "Baseline AI pause model" and "Baseline AI pause network", their assignments, budget `budget-baseline` | run once by the owner (see below) |
 
 **The smoke test's user** is `019ac000-0000-7000-8000-000000000001`, a fictional UUIDv7 that no real user gets (ours carry the time of sign-up, and its time part is 2025-11-26, before any real user). Its blobs hold only synthetic documents.
 
@@ -38,13 +38,27 @@ The goal is about 15 EUR a month. Cost data is 8 to 24 hours late and a budget i
 
 The pause deletes no resource group and no data. A second run does no harm. Container Apps cannot be scaled to zero maximum replicas (the minimum is 1), and they cost about 0 idle, so they stay.
 
-**Set up, once** (the owner, after the Deploy workflow has deployed `la-baseline-pause`; needs Owner or User Access Administrator on the subscription, because the deploying identity cannot create roles):
+**Set up, once.**
+
+1. Before the merge, register the Logic Apps provider (the deploying identity cannot register providers; without it the next Deploy fails):
+
+```sh
+az provider register -n Microsoft.Logic
+```
+
+2. After the Deploy workflow has deployed `la-baseline-pause`, run (needs Owner or User Access Administrator on the subscription, because the deploying identity cannot create roles):
 
 ```sh
 az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<production group> budgetStartDate=$(date +%Y-%m-01)
 ```
 
-Run it again only when `subscription.bicep` changes. Then delete the old budget of 10 in the portal (Cost Management, Budgets), or two budgets run side by side.
+3. Delete the old budget of 10 in the portal (Cost Management, Budgets), or two budgets run side by side.
+
+Run step 2 again only when `subscription.bicep` changes. Notes:
+- The first run may fail with `RoleDefinitionDoesNotExist` while the new roles replicate. Run it again.
+- If `la-baseline-pause` is ever deleted and created again, it gets a new principal. Delete the old role assignments of the two roles first.
+- Running it in a later month changes `budgetStartDate` of the existing budget. To check that the API accepts that.
+- Two runs at once can get a 409 and end Failed. That is harmless; run it again.
 
 **Resume** after a pause:
 
@@ -52,10 +66,12 @@ Run it again only when `subscription.bicep` changes. Then delete the old budget 
 gh workflow run deploy.yml -R creyn/baseline --ref main
 ```
 
-The Deploy workflow recreates the model deployment and sets `publicNetworkAccess` back to `Enabled`; the smoke test must pass. While the month's actual cost stays above 100 %, the next daily evaluation may pause again (to check: whether a threshold notifies once per period or on every evaluation). To stay resumed, raise `budgetAmount` and run the command above, or wait for the next month.
+The Deploy workflow recreates the model deployment and sets `publicNetworkAccess` back to `Enabled`; the smoke test must pass. Only a run started by hand resumes: while Document Intelligence is `Disabled`, a push to `main` makes the deploy job fail with a message and deploy nothing, so a routine deployment never undoes a pause.
+
+Before a resume within the month, raise `budgetAmount` in `subscription.bicep` and run step 2 above. To check whether a threshold notifies once per period or on every daily evaluation: if on every evaluation, the budget pauses again the next day; if once per period, nothing pauses again until the next month and only the hourly alert protects. Or wait for the next month.
 
 **While paused:**
-- The extractor still reads its queue. Calls to the AI services fail, retry, and end as `Failed` messages or in the dead-letter queue (no alert on it yet; ADR-0004 plans one).
+- Imports do not wait. The extractor still takes each message; its calls to the AI services fail, and after the retries the version ends as `Failed`, `Failed (timeout)` or in the dead-letter queue (no alert on the dead letters yet; ADR-0004 plans one). After the resume the user presses Retry (ADR-0005, ADR-0016).
 - The Monday live evals fail. That is expected; they use the same services.
 - Storage, queues and all data are untouched.
 
