@@ -46,3 +46,17 @@ After each deployment, a synthetic document SHALL go through the deployed extrac
 
 - **WHEN** the extractor cannot read `clean` after a deployment
 - **THEN** no `text` blob appears and the workflow fails
+
+### Requirement: Usage of the AI services is alerted
+
+The deployment SHALL create metric alerts that e-mail the owner when Azure OpenAI tokens or Document Intelligence calls in one hour exceed their thresholds (ADR-0023). The address SHALL come from the `ALERT_EMAIL` secret of the `production` environment, never from the repository, and SHALL NOT appear in logs or in the deployment history.
+
+#### Scenario: No address set
+
+- **WHEN** a deployment starts and `ALERT_EMAIL` is empty
+- **THEN** the workflow fails before the image is built, with a message naming the variable
+
+#### Scenario: A usage jump
+
+- **WHEN** Azure OpenAI processes more tokens in one hour than `openAiTokensPerHourAlert`
+- **THEN** the owner gets an e-mail from the action group

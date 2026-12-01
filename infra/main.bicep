@@ -23,6 +23,17 @@ param openAiModelVersion string = '2026-03-17'
 @description('The fixed test user of the smoke test (a UUIDv7, fictional).')
 param smokeUserId string = '019ac000-0000-7000-8000-000000000001'
 
+@description('Where the usage alerts are e-mailed (ADR-0023). A personal address: not in the repository, and secure so that the deployment history does not show it. The workflow passes it from the secret ALERT_EMAIL of the production environment.')
+@minLength(3)
+@secure()
+param alertEmail string
+
+@description('Azure OpenAI tokens (prompt plus generated) in one hour above which the owner is e-mailed. A starting value (ADR-0023).')
+param openAiTokensPerHourAlert int = 1000000
+
+@description('Document Intelligence calls in one hour above which the owner is e-mailed. A starting value (ADR-0023).')
+param documentIntelligenceCallsPerHourAlert int = 500
+
 var suffix = substring(uniqueString(resourceGroup().id), 0, 6)
 var name = 'baseline'
 
@@ -207,6 +218,79 @@ resource model 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   properties: {
     model: { format: 'OpenAI', name: openAiModel, version: openAiModelVersion }
     versionUpgradeOption: 'OnceCurrentVersionExpired' // pinned until retirement (ADR-0017)
+  }
+}
+
+// ------------------------------------------------------------------ usage alerts (ADR-0023)
+// Both AI services bill per use. A stuck retry loop, a burst of uploads or a broken workflow shows as a jump
+// within the hour; the budget alert of ADR-0004 comes only after the money is spent.
+// Action groups and metric alerts are global resources. They hold the owner's address and see only
+// metric values and resource ids, never health data, so G2 (health data in the EU) is not touched.
+resource ownerAlerts 'Microsoft.Insights/actionGroups@2023-01-01' = {
+  name: 'ag-${name}-owner'
+  location: 'global'
+  properties: {
+    groupShortName: 'baseline' // at most 12 characters
+    enabled: true
+    emailReceivers: [
+      { name: 'owner', emailAddress: alertEmail, useCommonAlertSchema: true }
+    ]
+  }
+}
+
+resource openAiTokensAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
+  name: 'alert-${name}-openai-tokens'
+  location: 'global'
+  properties: {
+    description: 'Azure OpenAI processed more tokens in one hour than the threshold (ADR-0023).'
+    severity: 2
+    enabled: true
+    scopes: [openAi.id]
+    evaluationFrequency: 'PT15M' // to check: which values the service allows
+    windowSize: 'PT1H'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'tokens'
+          criterionType: 'StaticThresholdCriterion'
+          metricNamespace: 'Microsoft.CognitiveServices/accounts'
+          metricName: 'TokenTransaction' // Processed Inference Tokens: prompt plus generated
+          operator: 'GreaterThan'
+          threshold: openAiTokensPerHourAlert
+          timeAggregation: 'Total'
+        }
+      ]
+    }
+    actions: [{ actionGroupId: ownerAlerts.id }]
+  }
+}
+
+resource documentIntelligenceCallsAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
+  name: 'alert-${name}-di-calls'
+  location: 'global'
+  properties: {
+    description: 'Document Intelligence got more calls in one hour than the threshold (ADR-0023).'
+    severity: 2
+    enabled: true
+    scopes: [documentIntelligence.id]
+    evaluationFrequency: 'PT15M' // to check: which values the service allows
+    windowSize: 'PT1H'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'calls'
+          criterionType: 'StaticThresholdCriterion'
+          metricNamespace: 'Microsoft.CognitiveServices/accounts'
+          metricName: 'TotalCalls' // to check: that kind FormRecognizer emits it, and whether result polls count
+          operator: 'GreaterThan'
+          threshold: documentIntelligenceCallsPerHourAlert
+          timeAggregation: 'Total'
+        }
+      ]
+    }
+    actions: [{ actionGroupId: ownerAlerts.id }]
   }
 }
 
