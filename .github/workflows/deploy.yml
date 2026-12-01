@@ -80,6 +80,27 @@ jobs:
           client-id: ${{ vars.DEPLOY_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # A routine deployment must not undo a pause of the cost limit (ADR-0024). The pause deletes the model
+      # deployment and closes the network of Document Intelligence; either one, even a half-done pause, counts.
+      # Only a run started by hand resumes. Before the first deployment neither account exists: not paused.
+      - name: Refuse to deploy over a pause
+        env:
+          EVENT: ${{ github.event_name }}
+          GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          access=$(az cognitiveservices account list -g "$GROUP" \
+            --query "[?kind=='FormRecognizer'].properties.publicNetworkAccess | [0]" -o tsv)  # a failed read fails the job
+          echo "Document Intelligence publicNetworkAccess: ${access:-not found}"
+          openai=$(az cognitiveservices account list -g "$GROUP" --query "[?kind=='OpenAI'].name | [0]" -o tsv)
+          models=""
+          if [ -n "$openai" ]; then
+            models=$(az cognitiveservices account deployment list -g "$GROUP" -n "$openai" --query "length(@)" -o tsv)
+            echo "Model deployments on $openai: $models"
+          fi
+          if { [ "$access" = "Disabled" ] || [ "$models" = "0" ]; } && [ "$EVENT" != "workflow_dispatch" ]; then
+            echo "::error::The AI services are paused by the cost limit (ADR-0024). Nothing was deployed. Resume on purpose with: gh workflow run deploy.yml -R creyn/baseline --ref main"
+            exit 1
+          fi
       - name: Deploy the Bicep
         id: deploy
         env:
