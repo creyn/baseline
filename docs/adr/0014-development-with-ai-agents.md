@@ -4,7 +4,7 @@ Date: 2026-11-22
 
 ## Status
 
-Accepted. Point 3 is changed by [ADR-0019](0019-deployment-with-bicep-and-a-smoke-test.md): CI deploys Bicep through the Azure CLI, not azd.
+Accepted. Point 3 is changed by [ADR-0019](0019-deployment-with-bicep-and-a-smoke-test.md): CI deploys Bicep through the Azure CLI, not azd. Extended by [ADR-0022](0022-a-lead-agent-and-developer-subagents.md): a lead agent pushes and opens pull requests, developer subagents write code in their own worktrees.
 
 ## Context
 
