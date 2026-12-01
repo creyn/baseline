@@ -2,4 +2,4 @@
 reportlab==5.1.0
 charset-normalizer==3.5.2  # reportlab 5 needs it instead of chardet
 pillow==13.0.0
-pypdfium2==4.30.0
+pypdfium2==5.14.0

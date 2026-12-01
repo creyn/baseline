@@ -475,7 +475,10 @@ def environment():
     font = pdfmetrics.getFont(FONT).face.filename
     with open(font, 'rb') as f:
         font_sha = hashlib.sha256(f.read()).hexdigest()
-    return {'reportlab': reportlab.Version, 'pillow': PIL.__version__, 'pypdfium2': pypdfium2.V_PYPDFIUM2,
+    # pypdfium2 5 removed V_PYPDFIUM2. PYPDFIUM_INFO and PDFIUM_INFO in pypdfium2.version carry .version
+    # (checked in the 5.14.0 source on 2026-11-30). The PDFium build decides the rendered pixels, so it is recorded too.
+    return {'reportlab': reportlab.Version, 'pillow': PIL.__version__,
+            'pypdfium2': pypdfium2.version.PYPDFIUM_INFO.version, 'pdfium': pypdfium2.version.PDFIUM_INFO.version,
             'font_sha256': font_sha}
 
 
