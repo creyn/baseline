@@ -29,7 +29,7 @@ This set replaces an earlier one (2026-11-17 to 2026-11-20), which is in the Git
 | 0021 | [Dependabot pull requests: at most four open, live evals only on demand](0021-dependabot-pull-requests-without-live-evals.md) | Accepted |
 | 0022 | [A lead agent and developer subagents, each in its own worktree](0022-a-lead-agent-and-developer-subagents.md) | Accepted |
 | 0023 | [Usage alerts on the AI services](0023-usage-alerts-on-the-ai-services.md) | Accepted |
-| 0024 | [A monthly cost limit with a pause switch](0024-a-monthly-cost-limit-with-a-pause-switch.md) | Proposed |
+| 0024 | [A monthly cost limit with a pause switch](0024-a-monthly-cost-limit-with-a-pause-switch.md) | Accepted |
 
 ## Order of dependence
 

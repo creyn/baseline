@@ -2,7 +2,7 @@
 
 ## Context
 
-Why and the options: [ADR-0024](../../../docs/adr/0024-a-monthly-cost-limit-with-a-pause-switch.md). The deploying identity has Contributor and Role Based Access Control Administrator on the production group only ([ADR-0019](../../../docs/adr/0019-deployment-with-bicep-and-a-smoke-test.md)). It cannot create a custom role or a budget at subscription scope, and we do not widen it.
+Why and the options: [ADR-0024](../../../../docs/adr/0024-a-monthly-cost-limit-with-a-pause-switch.md). The deploying identity has Contributor and Role Based Access Control Administrator on the production group only ([ADR-0019](../../../../docs/adr/0019-deployment-with-bicep-and-a-smoke-test.md)). It cannot create a custom role or a budget at subscription scope, and we do not widen it.
 
 ## Goals and non-goals
 
@@ -37,7 +37,7 @@ The Logic App calls Azure Resource Manager with its system-assigned identity (HT
 
 ### Budget
 
-Subscription scope, monthly, amount 15 (parameter), starting on the first of the current month (parameter). Four notifications: 50 % and 80 % Actual to the owner, 100 % Actual to the owner and the pause group, 100 % Forecasted to the owner. The owner's group is `ag-baseline-owner` ([ADR-0023](../../../docs/adr/0023-usage-alerts-on-the-ai-services.md)); no address is in the repository.
+Subscription scope, monthly, amount 15 (parameter), starting on the first of the current month (parameter). Four notifications: 50 % and 80 % Actual to the owner, 100 % Actual to the owner and the pause group, 100 % Forecasted to the owner. The owner's group is `ag-baseline-owner` ([ADR-0023](../../../../docs/adr/0023-usage-alerts-on-the-ai-services.md)); no address is in the repository.
 
 ### Resume
 
@@ -48,7 +48,7 @@ The Deploy workflow declares the model deployment and `publicNetworkAccess: Enab
 - The HTTP action signs in with the system-assigned identity.
 - A PATCH of `publicNetworkAccess` is accepted by a Cognitive Services account, and how long it takes.
 - The property name of the status code in the 404 condition.
-- The budget amount's currency (expected EUR); whether a threshold notifies once per period.
+- The budget amount's currency: EUR (checked 2026-12-03). Whether a threshold notifies once per period: still to check.
 - Whether the Bicep types know the budget API 2026-06-01 (2024-08-01 is used); whether the linter accepts the schema URL of the workflow.
 
 ## Risks
