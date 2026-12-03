@@ -72,12 +72,23 @@ The model deployment's capacity SHALL come from the parameter `openAiCapacity`, 
 
 ### Requirement: A monthly budget
 
-`infra/subscription.bicep` SHALL define one budget for the subscription, monthly, with its amount from the parameter `budgetAmount`, two warnings on the actual cost below the amount and one on the forecast at the full amount to the owner's action group, and a notification at the full actual amount to the owner's action group and the pause action group. No e-mail address SHALL be in the repository.
+`infra/subscription.bicep` SHALL define one budget for the subscription, monthly, with its amount from the parameter `budgetAmount`, and these notifications:
+
+- two warnings on the actual cost, below the amount, to the owner's action group;
+- the forecast at the full amount, to the owner's action group;
+- the actual cost at the full amount, to the owner's action group and the pause action group.
+
+No e-mail address SHALL be in the repository.
 
 #### Scenario: The month's cost reaches the amount
 
 - **WHEN** the actual cost reaches the budget amount
 - **THEN** the owner is e-mailed and the pause action group is called
+
+#### Scenario: The forecast reaches the amount
+
+- **WHEN** the forecast cost reaches the budget amount and the actual cost does not
+- **THEN** the owner is e-mailed and the pause action group is not called
 
 ### Requirement: A pause switch for the paid AI services
 

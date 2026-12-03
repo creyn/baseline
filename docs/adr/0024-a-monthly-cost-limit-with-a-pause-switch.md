@@ -8,7 +8,7 @@ Accepted (2026-12-03, after the test of the switch below). Replaces the budget l
 
 ## Context
 
-The owner decided on 2026-11-29 that the Azure cost of Baseline must stay under a fixed monthly amount. Pay-As-You-Go has no hard cap. Two things work against a limit:
+The owner decided on 2026-11-29 that the Azure cost of Baseline stays at about a fixed monthly amount (`budgetAmount`). Pay-As-You-Go has no hard cap. Two things work against a limit:
 - "Cost and usage data is typically available within 8-24 hours and budgets are evaluated against these costs every 24 hours", and e-mails "are normally sent within an hour of the evaluation" (Microsoft Learn, checked 2026-12-01).
 - A budget does nothing to resources: "Resources aren't affected, and your consumption isn't stopped" (checked 2026-12-01).
 
@@ -26,8 +26,8 @@ Facts checked on Microsoft Learn on 2026-12-01:
 ### Considered options
 
 **The ceiling in the services:**
-1. **Keep the capacity of the first deployment.** It was sized for speed, not for cost.
-2. **Lower `openAiCapacity` to what one extraction request needs** (the tokens per request are in [use-cases.md](../use-cases.md)). The live evals send documents one after another ([evals/extraction/live.py](../../evals/extraction/live.py)), so a capacity below one request would reject it. Checked by a live eval run after the deployment.
+1. **Keep the capacity of the first deployment.** It was chosen to fit the Data Zone quota, not the cost; at that capacity the daily token ceiling is far above the monthly amount.
+2. **Lower `openAiCapacity` to at least one extraction request a minute, with headroom** (the tokens per request are in [use-cases.md](../use-cases.md)). The live evals send documents one after another ([evals/extraction/live.py](../../evals/extraction/live.py)), so a capacity below one request would reject it. Checked by a live eval run after the deployment.
 
 **The limit itself:**
 1. **A budget with e-mail only.** The owner must act. Nobody may be near a phone for two days.
@@ -51,7 +51,7 @@ Scores on [decision-criteria.md](../decision-criteria.md); the other criteria ba
 
 Option 2 for the ceiling, option 2 for the limit, option 2 for the place.
 
-1. **Ceilings.** `openAiCapacity` is lowered to fit one extraction request with room to spare. `openAiTokensPerHourAlert` is lowered below what the capacity allows in one hour and above the hourly peak of the live evals ([ADR-0023](0023-usage-alerts-on-the-ai-services.md)). Container Apps stay at 0 to 1 replicas. The values are the defaults of these parameters in [infra/main.bicep](../../infra/main.bicep).
+1. **Ceilings.** `openAiCapacity` is lowered to at least one extraction request a minute, with headroom. `openAiTokensPerHourAlert` is lowered below what the capacity allows in one hour and above the hourly peak of the live evals (measured 2026-12-01, [ADR-0023](0023-usage-alerts-on-the-ai-services.md)). Container Apps stay at 0 to 1 replicas. The values are the defaults of these parameters in [infra/main.bicep](../../infra/main.bicep).
 2. **One budget for the whole subscription**, `budget-baseline`, monthly, with its amount in the parameter `budgetAmount` of [infra/subscription.bicep](../../infra/subscription.bicep). Four notifications (the provider's limit is five), with thresholds set in that file:
    - two warnings on the actual cost, below the amount: e-mail through `ag-baseline-owner` ([ADR-0023](0023-usage-alerts-on-the-ai-services.md); the address is not in the repository);
    - the full amount, actual cost: `ag-baseline-owner` and the pause action group;
@@ -76,7 +76,7 @@ Option 2 for the ceiling, option 2 for the limit, option 2 for the place.
 ## Consequences
 
 - **The limit is soft.** Cost data is 8 to 24 hours late, a budget is evaluated every 24 hours, and the notification comes within about an hour after. The pause can therefore act up to about two days after the money is spent.
-- **Worst case, stated plainly.** Azure OpenAI can process `openAiCapacity` (thousands of tokens a minute) all day long. All of it as input at 0.825 USD per 1M (Azure Retail Prices API, Sweden Central, gpt-5.4 mini Data Zone input, checked 2026-12-01; output is 4.95) can cost several times the monthly amount in the two days before the pause acts. The cap is the ceiling and the speed of the pause, not the amount. The hourly token alert warns within about an hour and is the fast control; the budget is the slow one.
+- **Worst case, stated plainly.** Azure OpenAI can process `openAiCapacity` × 1,000 × 1,440 tokens a day. At 0.825 USD per 1M input tokens (Azure Retail Prices API, Sweden Central, gpt-5.4 mini Data Zone input, checked 2026-12-01; output is 4.95), two days of that, before the pause acts, is the cost to compare with `budgetAmount`. With the defaults it is several times the amount (today's numbers are in [infra/README.md](../../infra/README.md)). The cap is the ceiling and the speed of the pause, not the amount. The hourly token alert warns within about an hour and is the fast control; the budget is the slow one.
 - Document Intelligence has no capacity ceiling here. Its hourly call alert (`documentIntelligenceCallsPerHourAlert`, [ADR-0023](0023-usage-alerts-on-the-ai-services.md)) and the pause are what limit it.
 - While paused, imports do not wait. The extractor still takes each message from its queue, its calls to the AI services fail, and after the retries the version ends as `Failed`, `Failed (timeout)` or in the dead-letter queue ([ADR-0005](0005-asynchronous-import-pipeline.md), points 6 and 7). After the resume the user presses Retry ([ADR-0016](0016-retry-replaces-a-failed-version.md)). The dead-letter alert of ADR-0004 will report the dead letters once it is built.
 - A push to `main` while paused (Document Intelligence `Disabled` or no model deployment, so a half-done pause counts too) fails the deploy job on purpose, so the pause stays until the owner resumes.
