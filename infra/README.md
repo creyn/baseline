@@ -52,13 +52,12 @@ az provider register -n Microsoft.Logic
 az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<production group> budgetStartDate=$(date +%Y-%m-01)
 ```
 
-3. Delete the old budget of 10 in the portal (Cost Management, Budgets), or two budgets run side by side.
-
 Run step 2 again only when `subscription.bicep` changes. Notes:
 - The first run may fail with `RoleDefinitionDoesNotExist` while the new roles replicate. Run it again.
 - If `la-baseline-pause` is ever deleted and created again, it gets a new principal. Delete the old role assignments of the two roles first.
 - Running it in a later month changes `budgetStartDate` of the existing budget. To check that the API accepts that.
 - Two runs at once can get a 409 and end Failed. That is harmless; run it again.
+- The budget uses API version 2024-08-01. To check whether the Bicep types know 2026-06-01, the latest.
 
 **Resume** after a pause:
 
@@ -78,6 +77,8 @@ Before a resume within the month, raise `budgetAmount` in `subscription.bicep` a
 **Test the switch** (after the first deployment, when nothing important is running): in the portal open `ag-baseline-pause` and use Test action group, or open `la-baseline-pause` and Run trigger. Check in the run history that both steps ran, that the model deployment is gone and that Document Intelligence refuses calls. Then resume (above) and see the smoke test green. Tested 2026-12-03: the switch closed Document Intelligence (live evals failed with HTTP errors), and the resume brought back a green smoke test and green live evals. The run history showed that the DELETE of the model deployment succeeded. Still to check on a later pause: that the status check for a 404 works, and how long the network change takes to apply.
 
 **Worst case today:** at 20 thousand tokens a minute Azure OpenAI can take 28.8M tokens a day; all of it as input at 0.825 USD per 1M (Azure Retail Prices API, Sweden Central, gpt-5.4 mini Data Zone input, checked 2026-12-01; output 4.95) is about 24 USD a day, so two days before the pause are several times the budget. Document Intelligence has no capacity ceiling; its hourly call alert and the pause limit it.
+
+**Why a Logic App:** an Automation runbook would do the same, but it is one more service and a script to keep. The Logic App is Microsoft's documented pattern for a budget that stops resources, and it runs within the free actions.
 
 **Cost of the switch:** 0 USD in a normal month. It runs a few built-in actions only when the budget fires; the Logic Apps Consumption plan bills them at 0.000025 USD each after the first 4,000 (Azure Retail Prices API, Sweden Central, checked 2026-12-03). Budgets and action groups are free.
 

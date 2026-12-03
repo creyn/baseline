@@ -51,7 +51,7 @@ Settled on 2026-12-03 (the owner's test of the switch, then a resume):
 - The DELETE of the model deployment succeeded (run history).
 - The linter accepts the schema URL of the workflow (CI builds `main.bicep` with its warning check).
 
-Still to check (ADR-0024, Consequences):
+Still to check (now kept in [infra/README.md](../../../../infra/README.md)):
 - How long the network change takes to apply.
 - The property name of the status code in the 404 condition, on the next run of a pause.
 - Whether a threshold notifies once per period.
