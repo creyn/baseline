@@ -28,7 +28,7 @@ Compile and lint without Azure: `az bicep build --file infra/main.bicep` and the
 
 The goal is about 15 EUR a month. Cost data is 8 to 24 hours late and a budget is evaluated every 24 hours, so the limit is soft: the pause can come up to about two days after the money is spent. The fast warning is the hourly alert of ADR-0023 (500,000 tokens).
 
-**What happens** (budget `budget-baseline`, amount 15, a parameter, in the subscription's billing currency; to check: expected EUR):
+**What happens** (budget `budget-baseline`, amount 15, a parameter, in the subscription's billing currency, EUR, checked 2026-12-03):
 
 | Cost | What happens |
 |---|---|
@@ -52,13 +52,12 @@ az provider register -n Microsoft.Logic
 az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<production group> budgetStartDate=$(date +%Y-%m-01)
 ```
 
-3. Delete the old budget of 10 in the portal (Cost Management, Budgets), or two budgets run side by side.
-
 Run step 2 again only when `subscription.bicep` changes. Notes:
 - The first run may fail with `RoleDefinitionDoesNotExist` while the new roles replicate. Run it again.
 - If `la-baseline-pause` is ever deleted and created again, it gets a new principal. Delete the old role assignments of the two roles first.
 - Running it in a later month changes `budgetStartDate` of the existing budget. To check that the API accepts that.
 - Two runs at once can get a 409 and end Failed. That is harmless; run it again.
+- The budget uses API version 2024-08-01. To check whether the Bicep types know 2026-06-01, the latest.
 
 **Resume** after a pause:
 
@@ -68,13 +67,19 @@ gh workflow run deploy.yml -R creyn/baseline --ref main
 
 The Deploy workflow recreates the model deployment and sets `publicNetworkAccess` back to `Enabled`; the smoke test must pass. Only a run started by hand resumes: while Document Intelligence is `Disabled` or the model deployment is missing (even after a half-done pause), a push to `main` makes the deploy job fail with a message and deploy nothing, so a routine deployment never undoes a pause.
 
-Before a resume within the month, raise `budgetAmount` in `subscription.bicep` and run step 2 above. To check whether a threshold notifies once per period or on every daily evaluation: if on every evaluation, the budget pauses again the next day; if once per period, nothing pauses again until the next month and only the hourly alert protects. Or wait for the next month.
+Before a resume within the month, raise `budgetAmount` in `subscription.bicep` and run step 2 above. Or wait for the next month. It is not documented whether a threshold notifies once per period or on every daily evaluation; to check when a threshold is first crossed. If on every evaluation, the budget pauses again the next day. If once per period, nothing pauses again until the next month, and only the hourly alert protects.
 
 **While paused:**
 - Imports do not wait. The extractor still takes each message; its calls to the AI services fail, and after the retries the version ends as `Failed`, `Failed (timeout)` or in the dead-letter queue (no alert on the dead letters yet; ADR-0004 plans one). After the resume the user presses Retry (ADR-0005, ADR-0016).
 - The Monday live evals fail. That is expected; they use the same services.
 - Storage, queues and all data are untouched.
 
-**Test the switch** (after the first deployment, when nothing important is running): in the portal open `ag-baseline-pause` and use Test action group, or open `la-baseline-pause` and Run trigger. Check in the run history that both steps ran, that the model deployment is gone and that Document Intelligence refuses calls. Then resume (above) and see the smoke test green. To check on this first test: that the identity signs in, that the status check for a 404 works, and how long the network change takes to apply.
+**Test the switch** (after the first deployment, when nothing important is running): in the portal open `ag-baseline-pause` and use Test action group, or open `la-baseline-pause` and Run trigger. Check in the run history that both steps ran, that the model deployment is gone and that Document Intelligence refuses calls. Then resume (above) and see the smoke test green. Tested 2026-12-03: the switch closed Document Intelligence (live evals failed with HTTP errors), and the resume brought back a green smoke test and green live evals. The run history showed that the DELETE of the model deployment succeeded. Still to check on a later pause: that the status check for a 404 works, and how long the network change takes to apply.
 
-**Ceilings** (starting values): the model capacity is 20 thousand tokens a minute (`openAiCapacity`), the hourly token alert 500,000. After the deployment, run the live evals once by hand to see that no request is rejected for rate; if one is, raise `openAiCapacity`.
+**Worst case today:** at 20 thousand tokens a minute Azure OpenAI can take 28.8M tokens a day; all of it as input at 0.825 USD per 1M (Azure Retail Prices API, Sweden Central, gpt-5.4 mini Data Zone input, checked 2026-12-01; output 4.95) is about 24 USD a day, so two days before the pause are several times the budget. Document Intelligence has no capacity ceiling; its hourly call alert and the pause limit it.
+
+**Why a Logic App:** an Automation runbook would do the same, but it is one more service and a script to keep. The Logic App is Microsoft's documented pattern for a budget that stops resources, and it runs within the free actions.
+
+**Cost of the switch:** 0 USD in a normal month. It runs a few built-in actions only when the budget fires; the Logic Apps Consumption plan bills them at 0.000025 USD each after the first 4,000 (Azure Retail Prices API, Sweden Central, checked 2026-12-03). Budgets and action groups are free.
+
+**Ceilings** (starting values): the model capacity is 20 thousand tokens a minute (`openAiCapacity`), the hourly token alert 500,000. A live eval run passed at 20 thousand on 2026-12-03; if a later run is rejected for rate, raise `openAiCapacity`.

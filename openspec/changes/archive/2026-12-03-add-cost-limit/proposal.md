@@ -2,7 +2,7 @@
 
 ## Why
 
-The owner wants Azure cost to stay at about 15 EUR a month. Pay-As-You-Go has no hard cap, cost data arrives 8 to 24 hours late, and a budget only sends e-mail. [ADR-0024](../../../docs/adr/0024-a-monthly-cost-limit-with-a-pause-switch.md) (proposed) decides a limit in three layers: lower ceilings in the services, a budget, and a switch that pauses the two paid AI services.
+The owner wants Azure cost to stay at about 15 EUR a month. Pay-As-You-Go has no hard cap, cost data arrives 8 to 24 hours late, and a budget only sends e-mail. [ADR-0024](../../../../docs/adr/0024-a-monthly-cost-limit-with-a-pause-switch.md) decides a limit in three layers: lower ceilings in the services, a budget, and a switch that pauses the two paid AI services.
 
 ## What Changes
 
@@ -11,7 +11,7 @@ The owner wants Azure cost to stay at about 15 EUR a month. Pay-As-You-Go has no
 - **`infra/subscription.bicep` and `infra/pause-roles.bicep` (new):** two custom roles ("Baseline AI pause model" and "Baseline AI pause network"), each assigned on one AI account, and the budget `budget-baseline`. Run once by the owner.
 - **`deploy.yml`:** a routine deployment fails while Document Intelligence is `Disabled`; only a run by hand resumes.
 - **CI:** builds `infra/subscription.bicep` with the same warning check.
-- **Runbook** in [infra/README.md](../../../infra/README.md): thresholds, pause, resume, test, what fails while paused.
+- **Runbook** in [infra/README.md](../../../../infra/README.md): thresholds, pause, resume, test, what fails while paused.
 
 ## Capabilities
 

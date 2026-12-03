@@ -4,84 +4,48 @@ Date: 2026-12-01
 
 ## Status
 
-Proposed. Replaces the budget line of the alert table in point 7 of the second decision of [ADR-0004](0004-serverless-hosting-and-operations.md) ("Monthly cost above 10 USD", a Cost Management budget). The rest of ADR-0004 and [ADR-0023](0023-usage-alerts-on-the-ai-services.md) stand; this ADR changes two starting values of ADR-0023 (the hourly token threshold) and the model capacity of 50 set in the first deployment ([design of add-extractor-deployment](../../openspec/changes/archive/2026-11-27-add-extractor-deployment/design.md)).
+Accepted (2026-12-03). Replaces the cost alert of [ADR-0004](0004-serverless-hosting-and-operations.md) (the budget line of the alert table in point 7 of the second decision): the budget covers the whole subscription and, when it is spent, pauses the services that bill per call or per token. Extends [ADR-0019](0019-deployment-with-bicep-and-a-smoke-test.md): the few resources that need rights at subscription scope are deployed by the owner, outside the Deploy workflow. The rest of both stands.
 
 ## Context
 
-The owner decided on 2026-11-29 that the Azure cost of Baseline stays at about 15 EUR a month. Pay-As-You-Go has no hard cap. Two things work against a limit:
-- "Cost and usage data is typically available within 8-24 hours and budgets are evaluated against these costs every 24 hours", and e-mails "are normally sent within an hour of the evaluation" (Microsoft Learn, checked 2026-12-01).
-- A budget does nothing to resources: "Resources aren't affected, and your consumption isn't stopped" (checked 2026-12-01).
-
-What bills per use is Azure OpenAI (tokens) and Document Intelligence (pages). Everything else idles at about 0 ([use-cases.md](../use-cases.md)). The budget of ADR-0004 is a hand-made budget of 10 in the portal, not in the repository.
-
-Facts checked on Microsoft Learn on 2026-12-01:
-- A budget (`Microsoft.Consumption/budgets`) has up to five notifications, each with a percent threshold, `Actual` or `Forecasted`, and action groups (`contactGroups`, at subscription or resource group scope). At subscription scope it needs at least one contact e-mail or one contact group. The start date is the first of a month; a start in the past must be within the current month. The latest API version is 2026-06-01 (the Bicep types may be older: to check in CI).
-- The currency of a budget at subscription scope is not stated: to check that the amount is in the subscription's billing currency (expected EUR).
-- A Container App's `maxReplicas` has a documented minimum of 1, so "zero replicas" cannot stop the extractor. A stop action for Container Apps is not documented (to check). Its cost is about 0 anyway; the AI services are what bills.
-- A custom role needs `Microsoft.Authorization/roleDefinitions/write`. Owner and User Access Administrator have it; Role Based Access Control Administrator (the deploying identity, [ADR-0019](0019-deployment-with-bicep-and-a-smoke-test.md)) and Contributor do not.
-- Action groups support a Logic App action. Microsoft documents the pattern budget, action group, Logic App or runbook that stops resources (the cost-management budget scenario page).
-- Logic Apps Consumption: the pricing page shows "First 4,000 actions free"; the prices themselves could not be read. It bills per action run.
-- The HTTP action of a Logic App signs in to Azure Resource Manager with `"authentication": { "type": "ManagedServiceIdentity", "audience": "https://management.azure.com/" }`, using the system-assigned identity (Microsoft Learn, secure a logic app, 2026-10-20). For a user-assigned identity the pages conflict, so the system-assigned one is used.
+The owner decided on 2026-11-29 that the Azure cost of Baseline stays at about a fixed monthly amount, and that the services that bill per call or per token pause when it is spent. ADR-0004 has a budget that only sends e-mail. Facts that shape the decision (Microsoft Learn, checked 2026-12-01):
+- Pay-As-You-Go has no hard cap, and a budget does nothing to resources: "Resources aren't affected, and your consumption isn't stopped".
+- "Cost and usage data is typically available within 8-24 hours and budgets are evaluated against these costs every 24 hours." A budget alone reacts days late.
+- A budget can call action groups, and an action group can start automation. Microsoft documents this pattern for stopping resources.
+- Creating a custom role or a budget at subscription scope needs rights that the deploying identity of ADR-0019 does not have, and must not get.
+- Idle parts of the system cost about 0 ([ADR-0004](0004-serverless-hosting-and-operations.md)). The cost that can grow fast comes from the services that bill per call or per token ([use-cases.md](../use-cases.md)); the rest costs little even when busy, and stopping it would stop the whole system.
 
 ### Considered options
 
-**The ceiling in the services:**
-1. **Keep 50 thousand tokens a minute.** Up to 72M tokens a day.
-2. **20 thousand tokens a minute** (a starting value). One extraction request is about 11,000 tokens (8,000 in, 3,000 out, [use-cases.md](../use-cases.md)) and the live evals send documents one after another ([evals/extraction/live.py](../../evals/extraction/live.py)), so 10 thousand could reject a single request. 20 thousand keeps the evals working. Checked by a live eval run after the deployment.
+**The limit:**
+1. **A budget with e-mail only** (ADR-0004 today). The owner must act, and may be away for days.
+2. **A budget that starts an automated switch pausing the services that bill per call or per token.** The switch stops what bills and keeps all data.
+3. **Delete or scale down the whole resource group.** A bug in the switch could delete data. Rejected: neither the switch nor the deploying identity may be able to delete data.
 
-**The limit itself:**
-1. **A budget with e-mail only.** The owner must act. Nobody may be near a phone for two days.
-2. **A budget, then a switch that pauses the paid services.** A Logic App deletes the model deployment and closes the network of Document Intelligence. Data stays. The Microsoft pattern.
-3. **A budget, then an Automation runbook.** The same, with an extra service and a PowerShell script to keep.
-4. **Delete or scale down the whole resource group.** A bug in the switch could delete data (G5 is about deletion on purpose, not by accident). Rejected: the deploying identity and the switch must never be able to.
-
-**Where the pause is built:**
-1. **Everything in `main.bicep`.** The deploying identity cannot create the custom role, and the budget is at subscription scope. Widening that identity (Owner on the subscription) is rejected.
-2. **`main.bicep` for the Logic App and the action group, and a new `infra/subscription.bicep` for two custom roles, their assignments and the budget**, run once by the owner. The deploying identity stays as it is.
+**Where it is deployed:**
+1. **Everything in the Deploy workflow.** The deploying identity would need rights on the subscription. Rejected (ADR-0019).
+2. **The switch in the Deploy workflow; the budget and the switch's roles in a separate subscription-scope deployment run by the owner.** The deploying identity stays as it is.
 
 Scores on [decision-criteria.md](../decision-criteria.md); the other criteria barely differ:
 
 | The limit | K1 simple, self-healing (40) | K2 cost (20) | K4 practice (15) |
 |---|---|---|---|
 | 1. E-mail only | 2: depends on the owner | 5 | 3 |
-| 2. Logic App | 4: one small workflow, one command to resume | 5: inside the free actions | 4: Microsoft's pattern |
-| 3. Runbook | 3: one more service and script | 4 | 3 |
+| 2. Automated switch | 4: one small switch, one deliberate resume | 5 | 4: Microsoft's pattern |
 
 ## Decision
 
-Option 2 for the ceiling, option 2 for the limit, option 2 for the place.
+Option 2 for the limit, option 2 for the place.
 
-1. **Ceilings.** `openAiCapacity` goes from 50 to 20 (thousand tokens a minute). `openAiTokensPerHourAlert` goes from 1,000,000 to 500,000, because at 20 thousand a minute one hour cannot take more than 1.2M, and the hourly peak of the live evals was about 250,000 (2026-12-01, [ADR-0023](0023-usage-alerts-on-the-ai-services.md)). Container Apps stay at 0 to 1 replicas.
-2. **One budget for the whole subscription**, `budget-baseline`, amount 15 (a starting value, a parameter), monthly. Four notifications (the limit is five):
-   - 50 %, 80 % Actual: e-mail through `ag-baseline-owner` ([ADR-0023](0023-usage-alerts-on-the-ai-services.md); the address is not in the repository);
-   - 100 % Actual: `ag-baseline-owner` and the pause action group;
-   - 100 % Forecasted: `ag-baseline-owner`.
-
-   It replaces the budget of 10. The owner deletes the old one in the portal.
-3. **The pause switch.** Action group `ag-baseline-pause` calls the Logic App `la-baseline-pause` (Consumption, system-assigned identity). Its workflow, after an HTTP request trigger:
-   1. DELETE the Azure OpenAI model deployment;
-   2. PATCH `publicNetworkAccess` of the Document Intelligence account to `Disabled` (it has no deployment to delete, and bills per page).
-
-   Both are calls to Azure Resource Manager with the identity, with `DisableAsyncPattern` so that no operation URL outside the accounts is polled. The second step runs whatever the first did. The first counts as done when it succeeded (2xx) or answered 404 ("already paused"), so a second run is harmless. The run fails if the second step fails or the first fails otherwise. The switch deletes no resource group, no storage, no queue, no data. Closing Document Intelligence also stops the live evals, which use the same services.
-4. **Where it lives.**
-   - [infra/main.bicep](../../infra/main.bicep), deployed by the Deploy workflow with the unchanged identity: `la-baseline-pause`, `ag-baseline-pause`, and the new defaults. The trigger URL (with its signature) is read by `listCallbackUrl` at deployment and goes only into the action group; never to an output, a log or the repository.
-   - [infra/subscription.bicep](../../infra/subscription.bicep), run by the owner once after that deployment and again only when it changes: two custom roles, assignable at the production group only: "Baseline AI pause model" (`Microsoft.CognitiveServices/accounts/deployments/read` and `.../deployments/delete`), assigned to the Logic App's identity on the Azure OpenAI account only, and "Baseline AI pause network" (`.../accounts/read` and `.../accounts/write`), assigned on the Document Intelligence account only ([infra/pause-roles.bicep](../../infra/pause-roles.bicep)); and the budget.
-   - CI builds both files with the same warning check.
-5. **Resume with one command, on purpose.** Running the Deploy workflow by hand (workflow_dispatch on `main`) recreates the model deployment and sets `publicNetworkAccess` back to `Enabled`, because `main.bicep` declares both. The smoke test then proves it works. A routine deployment must not undo a pause: the deploy job reads `publicNetworkAccess` of Document Intelligence after the sign-in, and when it is `Disabled` and the event is not workflow_dispatch, it fails with a message and deploys nothing. The deploying identity can read the account.
-   - To check whether a threshold notifies once per period or on every daily evaluation. If on every evaluation, the budget pauses again the next day after a resume. If once per period, nothing pauses again until the next month, and only the hourly alert protects. In both cases a resume within the month should raise `budgetAmount` first (in `subscription.bicep`, run by the owner), or wait for the next month.
-   - The Monday live evals fail while paused; that is expected.
-6. **Cost of the switch.** The Logic App runs only when the budget fires: a few actions a month, within "First 4,000 actions free" (pricing page, checked 2026-12-01; prices not readable). Action groups and budgets are free ([ADR-0023](0023-usage-alerts-on-the-ai-services.md)). The Logic App therefore adds nothing to the cost table in [use-cases.md](../use-cases.md).
-7. **G6 and G2.** No keys: the switch signs in with a managed identity, and the owner's address is not in the repository. The Logic App is in Sweden Central and sees resource ids and the alert payload only, never health data.
+1. **Three layers.** Where a service offers a capacity ceiling, it bounds what the service can spend while cost data is late. The usage alerts of [ADR-0023](0023-usage-alerts-on-the-ai-services.md) warn the owner within about an hour. A monthly budget on the whole subscription warns the owner before the amount and calls the pause switch at the amount.
+2. **The switch pauses every service that bills per call or per token, and never deletes data.** Such a service joins the switch, and gets a usage alert of ADR-0023, when it is added. Running the switch twice does no harm.
+3. **Least privilege.** The switch runs as its own managed identity, with custom roles that allow only the pause, each on its one resource. No keys (G6). It sees resource ids and the alert payload only, never health data (G2).
+4. **Resume is a deliberate act.** The owner runs the Deploy workflow by hand; it restores what the switch paused, and the smoke test proves the services work. A routine deployment does not undo a pause.
+5. **Subscription-scope resources are deployed by the owner.** The budget and the switch's custom roles are deployed apart from the Deploy workflow, by the owner, when they change. The runbook is in [infra/README.md](../../infra/README.md).
 
 ## Consequences
 
-- **The limit is soft.** Cost data is 8 to 24 hours late, a budget is evaluated every 24 hours, and the notification comes within about an hour after. The pause can therefore act up to about two days after the money is spent.
-- **Worst case, stated plainly.** With 20 thousand tokens a minute, Azure OpenAI can process at most 28.8M tokens a day. All of it as input at 0.825 USD per 1M (Azure Retail Prices API, Sweden Central, gpt-5.4 mini Data Zone input, checked 2026-12-01; output is 4.95) would be about 24 USD a day; with output tokens, more. Two days of that is several times 15 EUR. The cap is the ceiling and the speed of the pause, not the amount. The hourly alert (500,000 tokens) warns within about an hour and is the fast control; the budget is the slow one.
-- Document Intelligence has no capacity ceiling here. Its hourly call alert (500, [ADR-0023](0023-usage-alerts-on-the-ai-services.md)) and the pause are what limit it.
-- While paused, imports do not wait. The extractor still takes each message from its queue, its calls to the AI services fail, and after the retries the version ends as `Failed`, `Failed (timeout)` or in the dead-letter queue ([ADR-0005](0005-asynchronous-import-pipeline.md), points 6 and 7). After the resume the user presses Retry ([ADR-0016](0016-retry-replaces-a-failed-version.md)). The dead-letter alert of ADR-0004 will report the dead letters once it is built.
-- A push to `main` while paused (Document Intelligence `Disabled` or no model deployment, so a half-done pause counts too) fails the deploy job on purpose, so the pause stays until the owner resumes.
-- The provider `Microsoft.Logic` must be registered on the subscription by the owner before the merge; the deploying identity cannot register providers, and without it the next deployment fails.
-- One more step for the owner: `subscription.bicep` is run by hand, because creating a role and a subscription budget needs rights the deploying identity must not have ([ADR-0019](0019-deployment-with-bicep-and-a-smoke-test.md)).
-- The budget at 10 in the portal must be deleted by hand, or two budgets run side by side.
-- To check, with the first deployment: the HTTP action's identity sign-in works; a PATCH of `publicNetworkAccess` is accepted and how long it takes to apply; the property name of the status code in the condition; the budget's currency; whether a threshold notifies once per period. The switch is tested by hand ([infra/README.md](../../infra/README.md)).
-- The capacity of 20 is a starting value. If a live eval run is rejected for rate, raise it in the parameter.
+- **The limit is soft.** Cost data is late and the budget is evaluated once a day, so the pause can come days after the money is spent. The budget amount is not a cap. A service without a capacity ceiling is bounded only by its alert and the pause. The hourly alerts are the fast warning.
+- While paused, imports fail and wait for Retry ([ADR-0005](0005-asynchronous-import-pipeline.md), [ADR-0016](0016-retry-replaces-a-failed-version.md)), and the weekly live evals fail. Both are expected.
+- The owner has one more manual step: the subscription-scope deployment.
+- A new service that bills per call or per token needs its pause in the switch, with a role in the subscription-scope deployment, its resume and paused-state check in the Deploy workflow, and a usage alert.

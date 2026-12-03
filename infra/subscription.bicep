@@ -7,7 +7,7 @@ targetScope = 'subscription'
 @description('The production resource group (the one the Deploy workflow deploys to).')
 param resourceGroupName string
 
-@description('The monthly budget of the whole subscription. A starting value (ADR-0024). To check: the amount is in the subscription\'s billing currency (expected EUR).')
+@description('The monthly budget of the whole subscription. A starting value (ADR-0024), in the subscription\'s billing currency (EUR, checked 2026-12-03).')
 param budgetAmount int = 15
 
 @description('First day of the current month, as yyyy-MM-dd. A start in the past must be within the current month.')
