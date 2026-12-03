@@ -63,20 +63,20 @@ The deployment SHALL create metric alerts that e-mail the owner when Azure OpenA
 
 ### Requirement: Ceilings on the cost of the AI services
 
-The model deployment SHALL have a capacity of at most 20 thousand tokens a minute (a starting value), and the hourly token alert SHALL be 500,000 tokens (ADR-0024).
+The model deployment's capacity SHALL come from the parameter `openAiCapacity`, and the hourly token alert's threshold from `openAiTokensPerHourAlert`, both with defaults in `infra/main.bicep` (ADR-0024).
 
 #### Scenario: The deployed capacity
 
 - **WHEN** the Bicep is deployed with its defaults
-- **THEN** the model deployment has capacity 20
+- **THEN** the model deployment has the capacity of `openAiCapacity`
 
 ### Requirement: A monthly budget
 
-`infra/subscription.bicep` SHALL define one budget for the subscription, monthly, with notifications at 50 %, 80 % and 100 % of the actual cost and at 100 % of the forecast to the owner's action group, and the 100 % actual notification also to the pause action group. No e-mail address SHALL be in the repository.
+`infra/subscription.bicep` SHALL define one budget for the subscription, monthly, with its amount from the parameter `budgetAmount`, two warnings on the actual cost below the amount and one on the forecast at the full amount to the owner's action group, and a notification at the full actual amount to the owner's action group and the pause action group. No e-mail address SHALL be in the repository.
 
 #### Scenario: The month's cost reaches the amount
 
-- **WHEN** the actual cost reaches 100 % of the budget
+- **WHEN** the actual cost reaches the budget amount
 - **THEN** the owner is e-mailed and the pause action group is called
 
 ### Requirement: A pause switch for the paid AI services

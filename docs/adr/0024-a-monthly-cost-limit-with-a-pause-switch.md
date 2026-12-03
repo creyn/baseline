@@ -4,15 +4,15 @@ Date: 2026-12-01
 
 ## Status
 
-Accepted (2026-12-03, after the test of the switch below). Replaces the budget line of the alert table in point 7 of the second decision of [ADR-0004](0004-serverless-hosting-and-operations.md) ("Monthly cost above 10 USD", a Cost Management budget). The rest of ADR-0004 and [ADR-0023](0023-usage-alerts-on-the-ai-services.md) stand; this ADR changes one starting value of ADR-0023 (the hourly token threshold) and the model capacity of 50 set in the first deployment ([design of add-extractor-deployment](../../openspec/changes/archive/2026-11-27-add-extractor-deployment/design.md)).
+Accepted (2026-12-03, after the test of the switch below). Replaces the budget line of the alert table in point 7 of the second decision of [ADR-0004](0004-serverless-hosting-and-operations.md) (a Cost Management budget made by hand). The rest of ADR-0004 and [ADR-0023](0023-usage-alerts-on-the-ai-services.md) stand; this ADR lowers the hourly token threshold of ADR-0023 (`openAiTokensPerHourAlert`) and the model capacity set in the first deployment (`openAiCapacity`, [design of add-extractor-deployment](../../openspec/changes/archive/2026-11-27-add-extractor-deployment/design.md)).
 
 ## Context
 
-The owner decided on 2026-11-29 that the Azure cost of Baseline stays at about 15 EUR a month. Pay-As-You-Go has no hard cap. Two things work against a limit:
+The owner decided on 2026-11-29 that the Azure cost of Baseline must stay under a fixed monthly amount. Pay-As-You-Go has no hard cap. Two things work against a limit:
 - "Cost and usage data is typically available within 8-24 hours and budgets are evaluated against these costs every 24 hours", and e-mails "are normally sent within an hour of the evaluation" (Microsoft Learn, checked 2026-12-01).
 - A budget does nothing to resources: "Resources aren't affected, and your consumption isn't stopped" (checked 2026-12-01).
 
-What bills per use is Azure OpenAI (tokens) and Document Intelligence (pages). Everything else idles at about 0 ([use-cases.md](../use-cases.md)). The budget of ADR-0004 is a hand-made budget of 10 in the portal, not in the repository.
+What bills per use is Azure OpenAI (tokens) and Document Intelligence (pages). Everything else idles at about 0 ([use-cases.md](../use-cases.md)). The budget of ADR-0004 was made by hand in the portal, not in the repository.
 
 Facts checked on Microsoft Learn on 2026-12-01:
 - A budget (`Microsoft.Consumption/budgets`) has up to five notifications, each with a percent threshold, `Actual` or `Forecasted`, and action groups (`contactGroups`, at subscription or resource group scope). At subscription scope it needs at least one contact e-mail or one contact group. The start date is the first of a month; a start in the past must be within the current month. The latest API version is 2026-06-01 (CI builds the budget with 2024-08-01 and its warning check passes; whether the Bicep types know 2026-06-01 stays to check).
@@ -26,8 +26,8 @@ Facts checked on Microsoft Learn on 2026-12-01:
 ### Considered options
 
 **The ceiling in the services:**
-1. **Keep 50 thousand tokens a minute.** Up to 72M tokens a day.
-2. **20 thousand tokens a minute** (a starting value). One extraction request is about 11,000 tokens (8,000 in, 3,000 out, [use-cases.md](../use-cases.md)) and the live evals send documents one after another ([evals/extraction/live.py](../../evals/extraction/live.py)), so 10 thousand could reject a single request. 20 thousand keeps the evals working. Checked by a live eval run after the deployment.
+1. **Keep the capacity of the first deployment.** It was sized for speed, not for cost.
+2. **Lower `openAiCapacity` to what one extraction request needs** (the tokens per request are in [use-cases.md](../use-cases.md)). The live evals send documents one after another ([evals/extraction/live.py](../../evals/extraction/live.py)), so a capacity below one request would reject it. Checked by a live eval run after the deployment.
 
 **The limit itself:**
 1. **A budget with e-mail only.** The owner must act. Nobody may be near a phone for two days.
@@ -51,13 +51,13 @@ Scores on [decision-criteria.md](../decision-criteria.md); the other criteria ba
 
 Option 2 for the ceiling, option 2 for the limit, option 2 for the place.
 
-1. **Ceilings.** `openAiCapacity` goes from 50 to 20 (thousand tokens a minute). `openAiTokensPerHourAlert` goes from 1,000,000 to 500,000, because at 20 thousand a minute one hour cannot take more than 1.2M, and the hourly peak of the live evals was about 250,000 (2026-12-01, [ADR-0023](0023-usage-alerts-on-the-ai-services.md)). Container Apps stay at 0 to 1 replicas.
-2. **One budget for the whole subscription**, `budget-baseline`, amount 15 (a starting value, a parameter), monthly. Four notifications (the limit is five):
-   - 50 %, 80 % Actual: e-mail through `ag-baseline-owner` ([ADR-0023](0023-usage-alerts-on-the-ai-services.md); the address is not in the repository);
-   - 100 % Actual: `ag-baseline-owner` and the pause action group;
-   - 100 % Forecasted: `ag-baseline-owner`.
+1. **Ceilings.** `openAiCapacity` is lowered to fit one extraction request with room to spare. `openAiTokensPerHourAlert` is lowered below what the capacity allows in one hour and above the hourly peak of the live evals ([ADR-0023](0023-usage-alerts-on-the-ai-services.md)). Container Apps stay at 0 to 1 replicas. The values are the defaults of these parameters in [infra/main.bicep](../../infra/main.bicep).
+2. **One budget for the whole subscription**, `budget-baseline`, monthly, with its amount in the parameter `budgetAmount` of [infra/subscription.bicep](../../infra/subscription.bicep). Four notifications (the provider's limit is five), with thresholds set in that file:
+   - two warnings on the actual cost, below the amount: e-mail through `ag-baseline-owner` ([ADR-0023](0023-usage-alerts-on-the-ai-services.md); the address is not in the repository);
+   - the full amount, actual cost: `ag-baseline-owner` and the pause action group;
+   - the full amount, forecast: `ag-baseline-owner`.
 
-   It replaces the budget of 10. The owner deletes the old one in the portal.
+   It replaces the budget made by hand. The owner deletes the old one in the portal.
 3. **The pause switch.** Action group `ag-baseline-pause` calls the Logic App `la-baseline-pause` (Consumption, system-assigned identity). Its workflow, after an HTTP request trigger:
    1. DELETE the Azure OpenAI model deployment;
    2. PATCH `publicNetworkAccess` of the Document Intelligence account to `Disabled` (it has no deployment to delete, and bills per page).
@@ -76,12 +76,12 @@ Option 2 for the ceiling, option 2 for the limit, option 2 for the place.
 ## Consequences
 
 - **The limit is soft.** Cost data is 8 to 24 hours late, a budget is evaluated every 24 hours, and the notification comes within about an hour after. The pause can therefore act up to about two days after the money is spent.
-- **Worst case, stated plainly.** With 20 thousand tokens a minute, Azure OpenAI can process at most 28.8M tokens a day. All of it as input at 0.825 USD per 1M (Azure Retail Prices API, Sweden Central, gpt-5.4 mini Data Zone input, checked 2026-12-01; output is 4.95) would be about 24 USD a day; with output tokens, more. Two days of that is several times 15 EUR. The cap is the ceiling and the speed of the pause, not the amount. The hourly alert (500,000 tokens) warns within about an hour and is the fast control; the budget is the slow one.
-- Document Intelligence has no capacity ceiling here. Its hourly call alert (500, [ADR-0023](0023-usage-alerts-on-the-ai-services.md)) and the pause are what limit it.
+- **Worst case, stated plainly.** Azure OpenAI can process `openAiCapacity` (thousands of tokens a minute) all day long. All of it as input at 0.825 USD per 1M (Azure Retail Prices API, Sweden Central, gpt-5.4 mini Data Zone input, checked 2026-12-01; output is 4.95) can cost several times the monthly amount in the two days before the pause acts. The cap is the ceiling and the speed of the pause, not the amount. The hourly token alert warns within about an hour and is the fast control; the budget is the slow one.
+- Document Intelligence has no capacity ceiling here. Its hourly call alert (`documentIntelligenceCallsPerHourAlert`, [ADR-0023](0023-usage-alerts-on-the-ai-services.md)) and the pause are what limit it.
 - While paused, imports do not wait. The extractor still takes each message from its queue, its calls to the AI services fail, and after the retries the version ends as `Failed`, `Failed (timeout)` or in the dead-letter queue ([ADR-0005](0005-asynchronous-import-pipeline.md), points 6 and 7). After the resume the user presses Retry ([ADR-0016](0016-retry-replaces-a-failed-version.md)). The dead-letter alert of ADR-0004 will report the dead letters once it is built.
 - A push to `main` while paused (Document Intelligence `Disabled` or no model deployment, so a half-done pause counts too) fails the deploy job on purpose, so the pause stays until the owner resumes.
 - The provider `Microsoft.Logic` must be registered on the subscription by the owner before the merge; the deploying identity cannot register providers, and without it the next deployment fails.
 - One more step for the owner: `subscription.bicep` is run by hand, because creating a role and a subscription budget needs rights the deploying identity must not have ([ADR-0019](0019-deployment-with-bicep-and-a-smoke-test.md)).
-- The budget at 10 in the portal must be deleted by hand, or two budgets run side by side.
-- Checked with the first deployment (2026-12-03): the budget is in EUR. The owner tested the switch with Test action group; a live eval run right after it failed with HTTP errors from Document Intelligence, so the identity signs in and the PATCH of `publicNetworkAccess` is accepted. A Deploy run by hand resumed the services, its smoke test passed, and a live eval run passed at 20 thousand tokens a minute. Still to check: that the DELETE of the model deployment succeeded (in the run history of `la-baseline-pause`; the second step runs whatever the first did, so the failed evals do not prove it), how long the network change takes to apply, the 404 condition (on the next run of a pause), and whether a threshold notifies once per period. The switch is tested by hand ([infra/README.md](../../infra/README.md)).
-- The capacity of 20 is a starting value. A live eval run passed with it on 2026-12-03. If a run is rejected for rate, raise it in the parameter.
+- The budget made by hand in the portal must be deleted by hand, or two budgets run side by side.
+- Checked with the first deployment (2026-12-03): the budget is in EUR. The owner tested the switch with Test action group; a live eval run right after it failed with HTTP errors from Document Intelligence, so the identity signs in and the PATCH of `publicNetworkAccess` is accepted. A Deploy run by hand resumed the services, its smoke test passed, and a live eval run passed at the default `openAiCapacity`. Still to check: that the DELETE of the model deployment succeeded (in the run history of `la-baseline-pause`; the second step runs whatever the first did, so the failed evals do not prove it), how long the network change takes to apply, the 404 condition (on the next run of a pause), and whether a threshold notifies once per period. The switch is tested by hand ([infra/README.md](../../infra/README.md)).
+- A live eval run passed with the default `openAiCapacity` on 2026-12-03. If a run is rejected for rate, raise the parameter.
