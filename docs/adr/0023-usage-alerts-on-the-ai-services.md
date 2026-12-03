@@ -4,7 +4,7 @@ Date: 2026-11-30
 
 ## Status
 
-Accepted (2026-12-01, after the check of the first deployment below). Adds to the alert table in point 7 of the second decision of [ADR-0004](0004-serverless-hosting-and-operations.md). The rest of that ADR stands. Changed by [ADR-0024](0024-a-monthly-cost-limit-with-a-pause-switch.md): a lower hourly token threshold (`openAiTokensPerHourAlert`).
+Accepted (2026-12-01, after the check of the first deployment below). Adds to the alert table in point 7 of the second decision of [ADR-0004](0004-serverless-hosting-and-operations.md). The rest of that ADR stands.
 
 ## Context
 
