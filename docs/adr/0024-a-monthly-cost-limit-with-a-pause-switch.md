@@ -4,7 +4,7 @@ Date: 2026-12-01
 
 ## Status
 
-Accepted (2026-12-03, after a test of the switch). Extends the cost alert of [ADR-0004](0004-serverless-hosting-and-operations.md) (point 7 of the second decision): the budget covers the whole subscription and, when it is spent, pauses the paid AI services. Extends [ADR-0019](0019-deployment-with-bicep-and-a-smoke-test.md): the few resources that need rights at subscription scope are deployed by the owner, outside the Deploy workflow. The rest of both stands.
+Accepted (2026-12-03, after a test of the switch). Replaces the cost alert of [ADR-0004](0004-serverless-hosting-and-operations.md) (the budget line of the alert table in point 7 of the second decision): the budget covers the whole subscription and, when it is spent, pauses the paid AI services. Extends [ADR-0019](0019-deployment-with-bicep-and-a-smoke-test.md): the few resources that need rights at subscription scope are deployed by the owner, outside the Deploy workflow. The rest of both stands.
 
 ## Context
 
@@ -39,15 +39,15 @@ Scores on [decision-criteria.md](../decision-criteria.md); the other criteria ba
 
 Option 2 for the limit, option 2 for the place.
 
-1. **Three layers.** Ceilings in the services bound how much can be spent while cost data is late: the model's capacity and the hourly usage alerts of [ADR-0023](0023-usage-alerts-on-the-ai-services.md). A monthly budget on the whole subscription warns the owner before the amount and calls the pause switch at the amount. The switch pauses the paid AI services.
+1. **Three layers.** A ceiling on the model's capacity bounds how much Azure OpenAI can spend while cost data is late; Document Intelligence has no such ceiling. The hourly usage alerts of [ADR-0023](0023-usage-alerts-on-the-ai-services.md) warn the owner within about an hour. A monthly budget on the whole subscription warns the owner before the amount and calls the pause switch at the amount. The switch pauses the paid AI services.
 2. **The switch pauses, it never deletes data.** It removes the Azure OpenAI model deployment and closes the network of Document Intelligence. Storage, queues, the database and the resource group stay. Running it twice does no harm.
-3. **Least privilege.** The switch runs as its own managed identity, with custom roles that allow only these two operations, each on its one account. No keys (G6). It sees resource ids and the alert payload only, never health data (G2).
+3. **Least privilege.** The switch runs as its own managed identity, with custom roles that allow only these two operations (and reading the account), each on its one account. No keys (G6). It sees resource ids and the alert payload only, never health data (G2).
 4. **Resume is a deliberate act.** The owner runs the Deploy workflow by hand; it recreates what the switch removed, and the smoke test proves the services work. A routine deployment does not undo a pause: while the services are paused, the Deploy workflow started by a push fails and deploys nothing.
 5. **Subscription-scope resources are deployed by the owner.** The budget and the switch's custom roles live in a separate file that the owner runs when it changes. The runbook is in [infra/README.md](../../infra/README.md).
 
 ## Consequences
 
-- **The limit is soft.** Cost data is up to a day late and the budget is evaluated once a day, so the pause can come about two days after the money is spent. The service ceilings bound that window; the hourly alerts are the fast warning.
+- **The limit is soft.** Cost data is up to a day late and the budget is evaluated once a day, so the pause can come about two days after the money is spent. The budget amount is not a cap: two days at the model's full capacity can cost several times the amount, and Document Intelligence is bounded only by its alert and the pause. The hourly alerts are the fast warning. Today's numbers are in [infra/README.md](../../infra/README.md).
 - While paused, imports fail and wait for Retry ([ADR-0005](0005-asynchronous-import-pipeline.md), [ADR-0016](0016-retry-replaces-a-failed-version.md)), and the weekly live evals fail. Both are expected.
 - The owner has one more manual step: the subscription-scope deployment, and deleting the budget made by hand in the portal.
 - Whether a budget threshold notifies once per month or on every daily evaluation is not documented (Microsoft Learn, checked 2026-12-03). It decides whether a resume within the month is paused again the next day. To check when a threshold is first crossed; until then, a resume within the month raises the budget first or waits for the next month.
