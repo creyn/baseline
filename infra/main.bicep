@@ -341,7 +341,7 @@ resource pauseApp 'Microsoft.Logic/workflows@2019-05-01' = {
             method: 'PATCH'
             uri: '${armBase}/${documentIntelligence.name}?api-version=2024-10-01'
             headers: { 'Content-Type': 'application/json' }
-            body: { properties: { publicNetworkAccess: 'Disabled' } } // to check: PATCH of this property, and how long it takes to apply
+            body: { properties: { publicNetworkAccess: 'Disabled' } } // to check: how long the change of this property takes to apply
             authentication: pauseAuthentication
           }
           operationOptions: 'DisableAsyncPattern'

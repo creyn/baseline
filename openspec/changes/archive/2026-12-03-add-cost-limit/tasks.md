@@ -18,5 +18,5 @@
 - [x] 3.1 The owner decides ADR-0024 (accepted when merged with that status). When it is accepted, add "Changed by ADR-0024" to the status lines of ADR-0004 and ADR-0023, as the repository does for changes to accepted ADRs
 - [x] 3.2 The Deploy workflow runs; the smoke test passes; a live eval run passes with 20 thousand tokens a minute
 - [x] 3.3 The owner runs `infra/subscription.bicep` and deletes the old budget of 10 in the portal
-- [x] 3.4 The owner tests the switch, then resumes (runbook); the "to check" facts in the design are settled. Settled: the identity's sign-in, the network PATCH, the currency. Still open, listed in ADR-0024 (Consequences): the delete in the run history, the time of the network change, the 404 condition, notifications per period, the budget API version in the Bicep types
+- [x] 3.4 The owner tests the switch, then resumes (runbook); the "to check" facts in the design are settled. Settled: the identity's sign-in, the delete of the model deployment, the network PATCH, the currency. Still open, listed in ADR-0024 (Consequences): the time of the network change, the 404 condition, notifications per period, the budget API version in the Bicep types
 - [x] 3.5 Archive the change
