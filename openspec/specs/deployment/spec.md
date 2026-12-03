@@ -95,7 +95,7 @@ The pause action group SHALL start a Logic App that deletes the model deployment
 
 ### Requirement: Resume with one command
 
-Running the Deploy workflow by hand (workflow_dispatch) SHALL recreate the model deployment and set `publicNetworkAccess` of Document Intelligence back to `Enabled`, and the smoke test SHALL pass. A run that is not started by hand MUST NOT deploy while Document Intelligence is `Disabled`.
+Running the Deploy workflow by hand (workflow_dispatch) SHALL recreate the model deployment and set `publicNetworkAccess` of Document Intelligence back to `Enabled`, and the smoke test SHALL pass. A run that is not started by hand MUST NOT deploy while Document Intelligence is `Disabled` or the Azure OpenAI account has no model deployment.
 
 #### Scenario: After a pause
 

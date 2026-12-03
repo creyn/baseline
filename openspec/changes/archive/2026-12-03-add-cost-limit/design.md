@@ -45,11 +45,17 @@ The Deploy workflow declares the model deployment and `publicNetworkAccess: Enab
 
 ### To check on the first deployment
 
-- The HTTP action signs in with the system-assigned identity.
-- A PATCH of `publicNetworkAccess` is accepted by a Cognitive Services account, and how long it takes.
-- The property name of the status code in the 404 condition.
-- The budget amount's currency: EUR (checked 2026-12-03). Whether a threshold notifies once per period: still to check.
-- Whether the Bicep types know the budget API 2026-06-01 (2024-08-01 is used); whether the linter accepts the schema URL of the workflow.
+Settled on 2026-12-03 (the owner's test of the switch, then a resume):
+- The HTTP action signs in with the system-assigned identity, and a PATCH of `publicNetworkAccess` is accepted by a Cognitive Services account.
+- The budget amount's currency is EUR.
+- The linter accepts the schema URL of the workflow (CI builds `main.bicep` with its warning check).
+
+Still to check (ADR-0024, Consequences):
+- That the DELETE of the model deployment succeeded, in the run history.
+- How long the network change takes to apply.
+- The property name of the status code in the 404 condition, on the next run of a pause.
+- Whether a threshold notifies once per period.
+- Whether the Bicep types know the budget API 2026-06-01 (2024-08-01 is used).
 
 ## Risks
 
