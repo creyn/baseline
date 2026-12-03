@@ -20,7 +20,7 @@ The gates G1 to G6 are defined once, in [docs/decision-criteria.md](docs/decisio
 
 ## How to work
 
-- **Decisions:** every architecture decision is an ADR in `docs/adr` with considered options. Accepted ADRs are never edited, only superseded.
+- **Decisions:** every architecture decision is an ADR in `docs/adr` with considered options. Accepted ADRs are never edited, only superseded. An ADR records the decision, not its tuning values: amounts, thresholds, capacities, prices and limits live in the code (for example Bicep parameters) and the runbook, and the ADR names the parameter. A changed value is then a code change, not a new ADR.
 - **Specs first:** a feature starts as an OpenSpec change proposal (`openspec/changes/…`) before code.
 - **Diagrams:** generated from `tools/diagrams`. Edit the scripts, never the SVG files, and commit the SVG files `npm run build` makes; CI fails when they differ. The figures of ADR-0005 are frozen as the record of that decision and are neither generated nor edited ([docs/adr/0005/README.md](docs/adr/0005/README.md)).
 - **Failure handling:** every message receiver is idempotent (Service Bus Basic has no duplicate detection). Status changes are forward-only (`UPDATE … WHERE status = …`). No database transaction spans an external call.

@@ -4,7 +4,7 @@ Date: 2026-11-24
 
 ## Status
 
-Accepted. Extends point 2 of [ADR-0004](0004-serverless-hosting-and-operations.md) (when evals run). Point 2 is narrowed by [ADR-0021](0021-dependabot-pull-requests-without-live-evals.md): pull requests opened by Dependabot run the live evals only on demand. [ADR-0024](0024-a-monthly-cost-limit-with-a-pause-switch.md) replaces the 10 USD budget alert named in its consequences with a budget of 15 EUR and a pause switch.
+Accepted. Extends point 2 of [ADR-0004](0004-serverless-hosting-and-operations.md) (when evals run). Point 2 is narrowed by [ADR-0021](0021-dependabot-pull-requests-without-live-evals.md): pull requests opened by Dependabot run the live evals only on demand. [ADR-0024](0024-a-monthly-cost-limit-with-a-pause-switch.md) replaces the budget alert named in its consequences with a subscription budget and a pause switch.
 
 ## Context
 
