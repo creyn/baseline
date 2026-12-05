@@ -2,7 +2,7 @@
 # only after a waiting time, majors one by one, and nothing is merged automatically.
 # Security updates ignore the waiting time; they are turned on in the repository settings, not here.
 # ADR-0021: at most four Dependabot pull requests are open at once (limits per entry below).
-# No npm entry: tools/diagrams and the spike have no dependencies. A nuget entry comes with the first .NET project.
+# npm covers web/ only: tools/diagrams and the spike have no dependencies. A nuget entry comes with the first .NET project.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -55,3 +55,17 @@ updates:
       # so until then this entry opens no pull requests; pin a digest to get base image updates.
       - dependency-name: python
         versions: ['>=3.13']
+  # ADR-0020 point 1: npm joins with the UI. One open pull request (a starting value, ADR-0021 point 3).
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    cooldown:
+      semver-patch-days: 7
+      semver-minor-days: 14
+      semver-major-days: 30
+    groups:
+      web:
+        patterns: ['*']
+        update-types: [minor, patch]
