@@ -23,7 +23,10 @@ def load(path):
 
 SCHEMAS = {name[:-len('.schema.json')]: load(os.path.join(HERE, name))
            for name in sorted(os.listdir(HERE)) if name.endswith('.schema.json')}
-EXAMPLE_FILES = sorted(n for n in os.listdir(EXAMPLES) if n.endswith('.json'))
+API_FILE = os.path.join(HERE, 'api.v1.openapi.json')
+# The examples of the HTTP contract are checked in ApiContract, against the OpenAPI file.
+EXAMPLE_FILES = sorted(n for n in os.listdir(EXAMPLES) if n.endswith('.json') and not n.startswith('api.'))
+API_EXAMPLE_FILES = sorted(n for n in os.listdir(EXAMPLES) if n.startswith('api.') and n.endswith('.json'))
 
 
 def validator(schema_name, definition=None):
@@ -352,6 +355,219 @@ class TextBlob(unittest.TestCase):
         for p in found:
             for text in ('16', '18', 'Transferyna', 'Żelazo', 'Ferrytyna'):
                 self.assertNotIn(text, p)
+
+
+# Which schema in components of api.v1.openapi.json each API example must satisfy.
+API_EXAMPLES = {
+    'api.v1.review-response.json': 'ReviewResponse',
+    'api.v1.approve-request.json': 'ApproveRequest',
+    'api.v1.approve-response.json': 'ApproveResponse',
+    'api.v1.problem-version-changed.json': 'VersionChangedProblem',
+    'api.v1.problem-invalid-approval.json': 'InvalidApprovalProblem',
+    'api.v1.problem-invalid-request.json': 'InvalidRequestProblem',
+    'api.v1.problem-antiforgery.json': 'AntiforgeryProblem',
+}
+
+
+def inline(node, root):
+    """The schema with every $ref replaced by its target and the descriptions dropped, to compare two files."""
+    if isinstance(node, dict):
+        if '$ref' in node:
+            return inline(resolve(root, node['$ref']), root)
+        return {k: inline(v, root) for k, v in node.items() if k != 'description'}
+    if isinstance(node, list):
+        return [inline(v, root) for v in node]
+    return node
+
+
+def refs(node):
+    """Every $ref in a document."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == '$ref':
+                yield value
+            else:
+                yield from refs(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from refs(item)
+
+
+def resolve(doc, ref):
+    node = doc
+    for part in ref[2:].split('/'):
+        node = node[part]
+    return node
+
+
+def api_errors(api, name, instance):
+    """Validate against one schema of the OpenAPI file; OpenAPI 3.1 schemas are JSON Schema 2020-12."""
+    schema = {'$ref': f'#/components/schemas/{name}', 'components': api['components']}
+    return [e.message for e in Draft202012Validator(schema).iter_errors(instance)]
+
+
+class ApiContract(unittest.TestCase):
+    """The HTTP contract of the review screen (api.v1.openapi.json)."""
+
+    def setUp(self):
+        self.api = load(API_FILE)
+
+    def test_it_is_openapi_3_1_and_its_schemas_are_valid(self):
+        self.assertTrue(self.api['openapi'].startswith('3.1.'))
+        for name, schema in self.api['components']['schemas'].items():
+            with self.subTest(schema=name):
+                Draft202012Validator.check_schema(schema)
+
+    def test_every_ref_resolves(self):
+        for ref in refs(self.api):
+            with self.subTest(ref=ref):
+                self.assertTrue(ref.startswith('#/'))
+                resolve(self.api, ref)
+
+    def test_every_operation_has_an_id_and_problem_responses(self):
+        ids = []
+        for path, item in self.api['paths'].items():
+            for method, op in item.items():
+                with self.subTest(path=path, method=method):
+                    ids.append(op['operationId'])
+                    for status in ('401', '404', '503'):
+                        self.assertIn(status, op['responses'])
+                    for status, response in op['responses'].items():
+                        if status != '200':
+                            if '$ref' in response:
+                                response = resolve(self.api, response['$ref'])
+                            self.assertIn('application/problem+json', response['content'])
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_every_example_is_mapped_and_valid(self):
+        self.assertEqual(set(API_EXAMPLES), set(API_EXAMPLE_FILES))
+        for name, schema in API_EXAMPLES.items():
+            with self.subTest(example=name):
+                self.assertEqual(api_errors(self.api, schema, example(name)), [])
+
+    def test_shared_names_mean_the_same_as_in_text_v1(self):
+        text = SCHEMAS['text.v1']
+        result = text['$defs']['result']['properties']
+        comp = self.api['components']['schemas']
+        mine = lambda node: inline(node, self.api)  # noqa: E731
+        theirs = lambda node: inline(node, text)  # noqa: E731
+
+        self.assertEqual(mine(comp['Range']), theirs(result['range']))
+        self.assertEqual(mine(comp['Box']), theirs(text['$defs']['box']))
+        self.assertEqual(mine(comp['Uuidv7']), theirs(text['$defs']['uuidv7']))
+        self.assertEqual(mine(comp['Sha256']), theirs(text['$defs']['sha256']))
+        self.assertEqual(mine(comp['Instant']), theirs(text['$defs']['instant']))
+        review = comp['ReviewResult']['properties']
+        for field in ('name', 'value', 'unit', 'flagPrinted', 'flag', 'material', 'condition',
+                      'collectedAt', 'collectedHasTime', 'lowConfidence'):
+            with self.subTest(field=field):
+                self.assertEqual(mine(review[field]), theirs(result[field]))
+        unread = text['properties']['unread']['items']['properties']
+        place = comp['UnreadPlace']['properties']
+        self.assertEqual(mine(place['fields']), theirs(unread['fields']))
+        self.assertEqual(mine(place['page']), theirs(unread['page']))
+        self.assertEqual(mine(place['bbox']), theirs(unread['box']))
+
+    def test_request_fields_mean_the_same_as_in_text_v1(self):
+        text = SCHEMAS['text.v1']
+        result = text['$defs']['result']['properties']
+        comp = self.api['components']['schemas']
+        for schema, fields in (('Correction', ('value', 'unit', 'condition')),
+                               ('EnteredResult', ('name', 'value', 'unit', 'material', 'condition')),
+                               ('Mapping', ('name', 'material', 'condition'))):
+            for field in fields:
+                with self.subTest(schema=schema, field=field):
+                    self.assertEqual(inline(comp[schema]['properties'][field], self.api),
+                                     inline(result[field], text))
+        self.assertNotIn('material', comp['EnteredResult']['required'])
+        self.assertNotIn('condition', comp['EnteredResult']['required'])
+
+    def test_a_review_has_at_least_one_result(self):
+        doc = example('api.v1.review-response.json')
+        doc['results'] = []
+        self.assertNotEqual(api_errors(self.api, 'ReviewResponse', doc), [])
+
+    def test_approve_declares_409_and_422_and_a_mapping_without_a_result_is_a_code(self):
+        post = self.api['paths']['/documents/{docId}/versions/{verId}/approve']['post']
+        for status in ('400', '401', '404', '409', '422', '500', '503'):
+            self.assertIn(status, post['responses'])
+        codes = self.api['components']['schemas']['InvalidApprovalProblem']['properties']['errors']['items']['properties']['code']['enum']
+        self.assertIn('mappingUnknown', codes)
+
+    def test_a_concrete_problem_fixes_its_status(self):
+        comp = self.api['components']['schemas']
+        for name, status in (('InvalidRequestProblem', 400), ('AntiforgeryProblem', 400),
+                             ('VersionChangedProblem', 409), ('InvalidApprovalProblem', 422)):
+            with self.subTest(problem=name):
+                self.assertEqual(comp[name]['properties']['status'], {'const': status})
+        doc = example('api.v1.problem-version-changed.json')
+        doc['status'] = 422
+        self.assertNotEqual(api_errors(self.api, 'VersionChangedProblem', doc), [])
+
+    def test_the_review_is_made_of_sql_fields_only(self):
+        """No page list, no page hash of an unread place: the page image and its words are out of scope."""
+        comp = self.api['components']['schemas']
+        self.assertNotIn('pages', comp['ReviewResponse']['properties'])
+        self.assertNotIn('pageSha', comp['UnreadPlace']['properties'])
+
+    def test_the_post_needs_the_antiforgery_header_and_the_calls_declare_retry_after(self):
+        post = self.api['paths']['/documents/{docId}/versions/{verId}/approve']['post']
+        self.assertIn(('X-Antiforgery-Token', True), [(p['name'], p.get('required')) for p in post['parameters'] if p['in'] == 'header'])
+        for path, item in self.api['paths'].items():
+            for op in item.values():
+                for status in ('400', '500'):
+                    self.assertIn(status, op['responses'], path)
+        unavailable = self.api['components']['responses']['Unavailable']
+        self.assertIn('Retry-After', unavailable['headers'])
+
+    def test_every_concrete_problem_is_strict(self):
+        comp = self.api['components']['schemas']
+        for name, schema in comp.items():
+            if name.endswith('Problem'):
+                with self.subTest(problem=name):
+                    self.assertIs(schema['additionalProperties'], False)
+                    self.assertNotIn('allOf', schema)
+
+    def test_a_problem_with_an_extra_field_is_refused(self):
+        for example_name, schema in API_EXAMPLES.items():
+            if 'problem' in example_name:
+                with self.subTest(example=example_name):
+                    doc = example(example_name)
+                    doc['value'] = '18'
+                    self.assertNotEqual(api_errors(self.api, schema, doc), [])
+        generic = {'type': 'about:blank', 'title': 'Not found', 'status': 404, 'extra': 1}
+        self.assertNotEqual(api_errors(self.api, 'Problem', generic), [])
+
+    def test_a_correction_may_carry_a_condition(self):
+        doc = example('api.v1.approve-request.json')
+        doc['corrections'][0]['condition'] = 'na czczo'
+        self.assertEqual(api_errors(self.api, 'ApproveRequest', doc), [])
+
+    def test_the_review_does_not_carry_page_text(self):
+        for name in ('ReviewResponse', 'ReviewResult', 'UnreadPlace'):
+            self.assertNotIn('words', self.api['components']['schemas'][name]['properties'])
+
+    def test_a_response_with_an_unknown_field_is_refused(self):
+        doc = example('api.v1.review-response.json')
+        doc['results'][0]['words'] = ['p1w1']
+        self.assertNotEqual(api_errors(self.api, 'ReviewResponse', doc), [])
+
+    def test_a_request_without_row_version_is_refused(self):
+        doc = example('api.v1.approve-request.json')
+        del doc['rowVersion']
+        self.assertNotEqual(api_errors(self.api, 'ApproveRequest', doc), [])
+
+    def test_a_conflict_must_name_the_version_status_and_row_version(self):
+        doc = example('api.v1.problem-version-changed.json')
+        for field in ('versionStatus', 'rowVersion'):
+            with self.subTest(field=field):
+                broken = {k: v for k, v in doc.items() if k != field}
+                self.assertNotEqual(api_errors(self.api, 'VersionChangedProblem', broken), [])
+
+    def test_a_validation_problem_must_list_its_errors(self):
+        doc = example('api.v1.problem-invalid-approval.json')
+        doc['errors'] = []
+        self.assertNotEqual(api_errors(self.api, 'InvalidApprovalProblem', doc), [])
 
 
 if __name__ == '__main__':

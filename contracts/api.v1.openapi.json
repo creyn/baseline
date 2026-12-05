@@ -1,0 +1,1024 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Baseline API: review (U3)",
+    "version": "1.0",
+    "description": "Only the calls of the review screen (U3): read the version under review and approve it. v1 is a draft until the first release (contracts/README.md). Sequence: docs/sequences/03-review.svg. Every call needs the session cookie (ADR-0010); a call without it gets 401. A document or version of another user is a 404 (G3). The read uses SQL only. No call here returns the words or an image of a page. A malformed request is 400, a broken rule of the review is 422."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "paths": {
+    "/documents/{docId}/versions/{verId}/review": {
+      "get": {
+        "operationId": "getReview",
+        "summary": "The version under review with its results and unread places.",
+        "parameters": [
+          {
+            "name": "docId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuidv7"
+            }
+          },
+          {
+            "name": "verId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuidv7"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version is PendingReview.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A path identifier is not a UUIDv7.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The version is not PendingReview (the diagram's read filters on PendingReview and gives 404; this contract answers 409 with versionStatus).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionChangedProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/documents/{docId}/versions/{verId}/approve": {
+      "post": {
+        "operationId": "approveVersion",
+        "summary": "Approve the version in one transaction (ADR-0006, point 4).",
+        "description": "Sets the version to Approved only when it is PendingReview and its rowVersion is the one sent. The previous Approved version of the document becomes Archived in the same transaction. Approval is idempotent through rowVersion: a repeat of a call that succeeded gets 409 with versionStatus Approved, and nothing is written twice. A 500 may or may not have written: a retry with the same rowVersion settles it (it writes once, or gets 409 with versionStatus Approved). A 503 wrote nothing. Order of checks: 401, 400 antiforgery token, 400 invalid request, 404, 409, 422.",
+        "parameters": [
+          {
+            "name": "docId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuidv7"
+            }
+          },
+          {
+            "name": "verId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuidv7"
+            }
+          },
+          {
+            "name": "X-Antiforgery-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The ASP.NET antiforgery token (ADR-0013, point 1). The header name is a placeholder (to check). Where the UI gets the token is not in ADR-0013 (to check)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or the antiforgery token is missing or wrong.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AntiforgeryProblem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Approved already, superseded, or the rowVersion changed. Nothing was written.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionChangedProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A rule of the review is broken. Nothing was written.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidApprovalProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "baseline_session",
+        "description": "The HTTP-only session cookie set by the sign-in (ADR-0010). Its real name is set by the sign-in change (to check). No token is ever in the browser."
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "No valid session. The UI goes to the sign-in.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such document or version for this user. The same answer for another user's data (G3).",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "An error in the API. On the approval it may or may not have written: a retry with the same rowVersion settles it (it writes once, or gets 409 with versionStatus Approved).",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "A service the call needs is down. Nothing was written; the UI may retry.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait. May be absent.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Uuidv7": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      },
+      "Sha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "Instant": {
+        "description": "A time with an offset (as in text.v1).",
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+      },
+      "RowVersion": {
+        "description": "Opaque. The client sends back exactly what it was shown (ADR-0006, point 6). Base64 of the database rowversion.",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9+/]{11}=$"
+      },
+      "Box": {
+        "description": "Fractions of the page from the top left (as text.v1).",
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "w": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "h": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "Range": {
+        "description": "The same as result.range in text.v1.",
+        "type": "object",
+        "required": [
+          "text",
+          "low",
+          "high",
+          "kind"
+        ],
+        "properties": {
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "low": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
+          },
+          "high": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
+          },
+          "kind": {
+            "enum": [
+              "interval",
+              "lt",
+              "gt",
+              "text",
+              "none"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Flag": {
+        "description": "H or L, or null.",
+        "enum": [
+          "H",
+          "L",
+          null
+        ]
+      },
+      "VersionStatus": {
+        "description": "The statuses of a version (ADR-0006, point 2).",
+        "enum": [
+          "Uploaded",
+          "Blocked",
+          "PendingReview",
+          "Approved",
+          "Archived",
+          "Superseded",
+          "Failed"
+        ]
+      },
+      "Suggestion": {
+        "type": "object",
+        "required": [
+          "parameter",
+          "source"
+        ],
+        "properties": {
+          "parameter": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "source": {
+            "enum": [
+              "alias",
+              "icd9",
+              "similarName",
+              "model"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "description": "A proposed parameter for the printed name: 1 alias, 2 ICD-9 code, 3 similar known name, 4 the model's suggestion (sequence U3). Computed on every read, not stored."
+      },
+      "ReviewResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "page",
+          "pageSha",
+          "bbox",
+          "name",
+          "value",
+          "unit",
+          "range",
+          "flagPrinted",
+          "flag",
+          "computedFlag",
+          "material",
+          "condition",
+          "collectedAt",
+          "collectedHasTime",
+          "lowConfidence",
+          "suggestion"
+        ],
+        "properties": {
+          "id": {
+            "description": "LabResult.Id.",
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The page of the words. Needs the page in LabResult.Source (data-model change, tasks 7.2)."
+          },
+          "pageSha": {
+            "description": "LabResult.PageSha256.",
+            "$ref": "#/components/schemas/Sha256"
+          },
+          "bbox": {
+            "description": "One box around the boxes of the name, value, unit and range in LabResult.Source, made by code.",
+            "$ref": "#/components/schemas/Box"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
+          },
+          "range": {
+            "$ref": "#/components/schemas/Range"
+          },
+          "flagPrinted": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 10
+          },
+          "flag": {
+            "description": "The laboratory's flag (LabFlag).",
+            "$ref": "#/components/schemas/Flag"
+          },
+          "computedFlag": {
+            "description": "Computed by code from the value and the range (ADR-0011). Always returned, also when the laboratory printed a flag. The UI shows a difference from flag with text, not colour alone.",
+            "$ref": "#/components/schemas/Flag"
+          },
+          "material": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "collectedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "collectedHasTime": {
+            "type": "boolean"
+          },
+          "lowConfidence": {
+            "type": "boolean",
+            "description": "A word of the value or the unit has a low OCR confidence (ADR-0018). The UI marks the row for checking."
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Suggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "description": "One extracted result. Every field comes from SQL (docs/data-model.md): the LabResult columns, or code from them (computedFlag, suggestion, bbox). Field names follow text.v1."
+      },
+      "UnreadPlace": {
+        "type": "object",
+        "required": [
+          "ordinal",
+          "page",
+          "bbox",
+          "fields"
+        ],
+        "properties": {
+          "ordinal": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The position in Extraction.Unread. Stable for a version."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "bbox": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Box"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "name",
+                "value",
+                "unit",
+                "range",
+                "other"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A place where a result could not be read (ADR-0018). From Extraction.Unread. The user enters it by hand or dismisses it."
+      },
+      "ReviewResponse": {
+        "type": "object",
+        "required": [
+          "docId",
+          "verId",
+          "status",
+          "rowVersion",
+          "results",
+          "unread"
+        ],
+        "properties": {
+          "docId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "verId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "status": {
+            "const": "PendingReview"
+          },
+          "rowVersion": {
+            "$ref": "#/components/schemas/RowVersion"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewResult"
+            },
+            "minItems": 1,
+            "description": "In the order of LabResult.Ordinal. Never empty: a version with no verified result is Failed and never reaches review (ADR-0018, point 3)."
+          },
+          "unread": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnreadPlace"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "The version under review, from SQL only (the Version, LabResult and Extraction rows). It never depends on the text blob, and it holds no words and no image of a page: those come from their own calls, in a later change."
+      },
+      "Correction": {
+        "type": "object",
+        "required": [
+          "resultId"
+        ],
+        "properties": {
+          "resultId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
+          },
+          "range": {
+            "$ref": "#/components/schemas/Range"
+          },
+          "condition": {
+            "description": "The measurement condition the user chose for this result (fasting, after a load). It changes this result only.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "collectedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "collectedHasTime": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Changes to one extracted result. A field that is absent stays as extracted; a present field replaces it (null clears unit and condition). A result id may be in corrections once, and not also in rejected."
+      },
+      "EnteredResult": {
+        "type": "object",
+        "required": [
+          "unreadOrdinal",
+          "name",
+          "value",
+          "unit",
+          "range",
+          "collectedAt",
+          "collectedHasTime"
+        ],
+        "properties": {
+          "unreadOrdinal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
+          },
+          "material": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "range": {
+            "$ref": "#/components/schemas/Range"
+          },
+          "collectedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "collectedHasTime": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A result the user typed at an unread place (ADR-0018). The API stores it with the unread box as its source. material and condition are optional (absent means null); the condition is the one the user chose, and it is also the printed condition for a mapping of this result."
+      },
+      "Mapping": {
+        "type": "object",
+        "required": [
+          "name",
+          "material",
+          "condition",
+          "parameter"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "material": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "parameter": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": false,
+        "description": "The parameter the user confirmed for a printed name. name, material and condition are as printed (LabResult.PrintedName, Material, Condition before any correction) and are the alias key (ADR-0011). It applies to every accepted result and every entered result of this version with exactly that name, material and printed condition (for an entered result, the condition it was entered with), and to no other result. A correction of condition changes one result and not the key. A mapping that matches no such result is 422 mappingUnknown."
+      },
+      "ApproveRequest": {
+        "type": "object",
+        "required": [
+          "rowVersion",
+          "corrections",
+          "rejected",
+          "entered",
+          "dismissed",
+          "mappings"
+        ],
+        "properties": {
+          "rowVersion": {
+            "$ref": "#/components/schemas/RowVersion"
+          },
+          "corrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Correction"
+            }
+          },
+          "rejected": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/Uuidv7"
+            }
+          },
+          "entered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnteredResult"
+            }
+          },
+          "dismissed": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Ordinals of the unread places the user dismissed."
+          },
+          "mappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mapping"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "What the user decided. Results not named in rejected are accepted. The API checks that every unread place is in entered or dismissed exactly once, and that at least one result is accepted or entered (ADR-0006, point 5; ADR-0018, point 4)."
+      },
+      "ApproveResponse": {
+        "type": "object",
+        "required": [
+          "docId",
+          "verId",
+          "status"
+        ],
+        "properties": {
+          "docId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "verId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "status": {
+            "const": "Approved"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Problem": {
+        "description": "RFC 9457 problem details, for 401, 404, 500 and 503. Never content of a document: a problem names fields and identifiers only.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "A URI reference; about:blank when the status says it all."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599,
+            "description": "The HTTP status."
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InvalidRequestProblem": {
+        "description": "400. The request is malformed: it fails the schema, has an unknown field or a missing rowVersion, or a path identifier is not a UUIDv7. Rule violations are 422, not this. Nothing is written.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/invalid-request"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 400
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "pointer",
+                "code"
+              ],
+              "properties": {
+                "pointer": {
+                  "type": "string",
+                  "description": "A JSON Pointer into the request body or, for a path identifier, the parameter name."
+                },
+                "code": {
+                  "enum": [
+                    "malformed"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AntiforgeryProblem": {
+        "description": "400. The antiforgery token header is missing or wrong (ADR-0013, points 1 and 7). Nothing is written.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/antiforgery-token"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 400
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "VersionChangedProblem": {
+        "description": "409. The version is not PendingReview any more, or its rowVersion changed. The UI shows the current state (ADR-0006, point 4). versionStatus is the version's status; status is the HTTP status.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "versionStatus",
+          "rowVersion"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/version-changed"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 409
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "versionStatus": {
+            "$ref": "#/components/schemas/VersionStatus"
+          },
+          "rowVersion": {
+            "$ref": "#/components/schemas/RowVersion"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InvalidApprovalProblem": {
+        "description": "422. The decision breaks a rule of the review. Nothing is written. The codes and pointers are in the design of add-review-screen.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "errors"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/invalid-approval"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 422
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "pointer",
+                "code"
+              ],
+              "properties": {
+                "pointer": {
+                  "type": "string",
+                  "description": "A JSON Pointer into the request body."
+                },
+                "code": {
+                  "enum": [
+                    "noAcceptedResult",
+                    "unreadOpen",
+                    "unreadUnknown",
+                    "resultUnknown",
+                    "mappingUnknown",
+                    "collectedAtMissing",
+                    "invalidValue",
+                    "duplicate"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

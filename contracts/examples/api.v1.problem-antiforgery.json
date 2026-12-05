@@ -1,0 +1,5 @@
+{
+  "type": "/problems/antiforgery-token",
+  "title": "The antiforgery token is missing or wrong",
+  "status": 400
+}

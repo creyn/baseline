@@ -1,0 +1,73 @@
+{
+  "docId": "019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b",
+  "verId": "019ab3c4-6e7f-7081-8b2c-3d4e5f6a7b8c",
+  "status": "PendingReview",
+  "rowVersion": "AAAAAAAAB9A=",
+  "results": [
+    {
+      "id": "019ab3c4-7001-7000-8000-000000000001",
+      "page": 1,
+      "pageSha": "aff0b30059ed8c3c4b213d0ebc84b75a579a0ddd063e56544e43f57775a42f94",
+      "bbox": { "x": 0.08, "y": 0.4, "w": 0.63, "h": 0.012 },
+      "name": "Ferrytyna",
+      "value": "18",
+      "unit": "ng/ml",
+      "range": { "text": "30 - 400", "low": "30", "high": "400", "kind": "interval" },
+      "flagPrinted": null,
+      "flag": null,
+      "computedFlag": "L",
+      "material": "surowica",
+      "condition": null,
+      "collectedAt": "2026-04-10T07:25:00+02:00",
+      "collectedHasTime": true,
+      "lowConfidence": false,
+      "suggestion": null
+    },
+    {
+      "id": "019ab3c4-7001-7000-8000-000000000002",
+      "page": 1,
+      "pageSha": "aff0b30059ed8c3c4b213d0ebc84b75a579a0ddd063e56544e43f57775a42f94",
+      "bbox": { "x": 0.08, "y": 0.46, "w": 0.68, "h": 0.012 },
+      "name": "Żelazo",
+      "value": "64",
+      "unit": "µg/dl",
+      "range": { "text": "65 - 175", "low": "65", "high": "175", "kind": "interval" },
+      "flagPrinted": "L",
+      "flag": "L",
+      "computedFlag": "L",
+      "material": "surowica",
+      "condition": null,
+      "collectedAt": "2026-04-10T07:25:00+02:00",
+      "collectedHasTime": true,
+      "lowConfidence": false,
+      "suggestion": { "parameter": "FE", "source": "alias" }
+    },
+    {
+      "id": "019ab3c4-7001-7000-8000-000000000003",
+      "page": 1,
+      "pageSha": "aff0b30059ed8c3c4b213d0ebc84b75a579a0ddd063e56544e43f57775a42f94",
+      "bbox": { "x": 0.08, "y": 0.52, "w": 0.65, "h": 0.012 },
+      "name": "Tyreotropina (TSH)",
+      "value": "2,4",
+      "unit": "IU/ml",
+      "range": { "text": "0,27 - 4,2", "low": "0,27", "high": "4,2", "kind": "interval" },
+      "flagPrinted": null,
+      "flag": null,
+      "computedFlag": null,
+      "material": "surowica",
+      "condition": null,
+      "collectedAt": null,
+      "collectedHasTime": false,
+      "lowConfidence": true,
+      "suggestion": { "parameter": "TSH", "source": "similarName" }
+    }
+  ],
+  "unread": [
+    {
+      "ordinal": 0,
+      "page": 1,
+      "bbox": { "x": 0.08, "y": 0.58, "w": 0.63, "h": 0.012 },
+      "fields": ["value", "unit"]
+    }
+  ]
+}
