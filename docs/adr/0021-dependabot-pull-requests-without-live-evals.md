@@ -4,7 +4,7 @@ Date: 2026-11-29
 
 ## Status
 
-Accepted. Changes the consequence of [ADR-0020](0020-dependency-updates-after-a-waiting-time.md) that a Dependabot pull request touching the extractor runs the live evals, and narrows point 2 of [ADR-0004](0004-serverless-hosting-and-operations.md) and point 2 of [ADR-0017](0017-catching-changes-on-the-ai-services.md) (live evals on pull requests that change the extractor, its contracts or the evals): pull requests opened by Dependabot are left out. The rest of those ADRs stands. Point 3 is replaced by [ADR-0025](0025-a-limit-of-open-dependabot-pull-requests-per-ecosystem.md): a cap per ecosystem, no total.
+Accepted. Changes the consequence of [ADR-0020](0020-dependency-updates-after-a-waiting-time.md) that a Dependabot pull request touching the extractor runs the live evals, and narrows point 2 of [ADR-0004](0004-serverless-hosting-and-operations.md) and point 2 of [ADR-0017](0017-catching-changes-on-the-ai-services.md) (live evals on pull requests that change the extractor, its contracts or the evals): pull requests opened by Dependabot are left out. The rest of those ADRs stands.
 
 ## Context
 
