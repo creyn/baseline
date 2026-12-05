@@ -17,7 +17,7 @@ The review screen SHALL show every result of one version under review, with its 
 #### Scenario: The computed flag differs
 
 - **WHEN** `flag` and `computedFlag` of a result differ
-- **THEN** the row shows both and says in words that they differ
+- **THEN** the row shows both and says in words that they differ, not by colour alone
 
 ### Requirement: Mark results to check
 
@@ -85,11 +85,6 @@ For each place in `unread` the screen SHALL show its page and ask the user to en
 - **WHEN** one place is neither entered nor dismissed
 - **THEN** the approve button is off and the screen says how many places are open
 
-#### Scenario: Only unread places
-
-- **WHEN** the version has no result and one unread place, and the user enters a result there
-- **THEN** that entered result counts as accepted and approval is allowed
-
 ### Requirement: At least one accepted result
 
 The approve button SHALL be off when no result is accepted or entered. When the user has rejected every row and has no entered result, the screen SHALL say there is nothing to approve and offer to delete the document or reprocess it ([ADR-0006](../../../../docs/adr/0006-document-lifecycle-and-review.md), point 5).
@@ -138,7 +133,7 @@ On a 409, from the review call or from the approval, the screen SHALL read `vers
 | `Approved` | Shows the approved state. On an approval (also a retry) it counts as done, without an error. |
 | `Uploaded` | Says the document is still being processed, offers no approval, and offers a retry of the read. |
 | `Blocked`, `Failed` | Says there is nothing to review here, offers no approval, and offers the way back to the document. |
-| `Superseded` | Says a newer version replaced this one, offers no approval, and offers the way to the newer version. |
+| `Superseded` | Says a newer version replaced this one, offers no approval, and links to the document's page, which shows the newest version ([ADR-0006](../../../../docs/adr/0006-document-lifecycle-and-review.md), point 1); the problem carries no newer id. |
 | `Archived` | Says a newer version was approved and this one is kept as history, offers no approval, and offers the way back to the document. |
 
 #### Scenario: Approved in another tab
@@ -192,7 +187,7 @@ The screen SHALL send at most one approval at a time, and the approve button SHA
 
 ### Requirement: Loading and error states
 
-While the review loads, the screen SHALL show a loading state. When a call fails, it SHALL show an error with a retry button and keep the user's changes in the form. 401, 404, 500 and 503 SHALL each have a message of their own. A failed call SHALL be retried by itself at most 3 times (a starting value), after the `Retry-After` wait when the answer gives one, and then the message with the retry button appears. On the approval, one automatic retry after a 500 is safe, because approval is idempotent through `rowVersion`: a second try after a success gets 409 with `versionStatus` `Approved`.
+While the review loads, the screen SHALL show a loading state. When a call fails, it SHALL show an error with a retry button and keep the user's changes in the form. 401, 404, 500 and 503 SHALL each have a message of their own. One retry rule applies (the numbers are starting values). The review call SHALL be retried by itself after a 500 or 503 at most 2 times (3 tries in all). The approval SHALL be retried by itself once after a 500 or 503. Both SHALL wait for `Retry-After` when the answer gives it. Then the message with the retry button appears. The automatic retry of the approval is safe, because approval is idempotent through `rowVersion`: a 500 may or may not have written, and a second try either writes once or gets 409 with `versionStatus` `Approved`.
 
 #### Scenario: Loading
 
@@ -207,11 +202,11 @@ While the review loads, the screen SHALL show a loading state. When a call fails
 #### Scenario: Service down, with a wait
 
 - **WHEN** the review call returns 503 with `Retry-After: 2`
-- **THEN** the screen waits at least 2 seconds before the next try, and after 3 failed tries shows the error with a retry button
+- **THEN** the screen waits at least 2 seconds before the next try, and after 3 failed tries in all shows the error with a retry button
 
-#### Scenario: An error on the approval
+#### Scenario: An error or an outage on the approval
 
-- **WHEN** the approval returns 500
+- **WHEN** the approval returns 500 or 503
 - **THEN** the screen sends one more approval by itself; if that also fails, it shows a message with a retry button and does not show the version as approved
 
 #### Scenario: The retry finds it approved

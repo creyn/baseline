@@ -95,7 +95,7 @@
       "post": {
         "operationId": "approveVersion",
         "summary": "Approve the version in one transaction (ADR-0006, point 4).",
-        "description": "Sets the version to Approved only when it is PendingReview and its rowVersion is the one sent. The previous Approved version of the document becomes Archived in the same transaction. Approval is idempotent through rowVersion: a repeat of a call that succeeded gets 409 with versionStatus Approved, and nothing is written twice. A 500 or 503 wrote nothing.",
+        "description": "Sets the version to Approved only when it is PendingReview and its rowVersion is the one sent. The previous Approved version of the document becomes Archived in the same transaction. Approval is idempotent through rowVersion: a repeat of a call that succeeded gets 409 with versionStatus Approved, and nothing is written twice. A 500 may or may not have written: a retry with the same rowVersion settles it (it writes once, or gets 409 with versionStatus Approved). A 503 wrote nothing. Order of checks: 401, 400 antiforgery token, 400 invalid request, 404, 409, 422.",
         "parameters": [
           {
             "name": "docId",
@@ -229,7 +229,7 @@
         }
       },
       "ServerError": {
-        "description": "An error in the API. Nothing was written.",
+        "description": "An error in the API. On the approval it may or may not have written: a retry with the same rowVersion settles it (it writes once, or gets 409 with versionStatus Approved).",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -468,7 +468,7 @@
             "$ref": "#/components/schemas/Flag"
           },
           "computedFlag": {
-            "description": "Computed by code from the value and the range (ADR-0011). The UI shows a difference from flag in red.",
+            "description": "Computed by code from the value and the range (ADR-0011). Always returned, also when the laboratory printed a flag. The UI shows a difference from flag with text, not colour alone.",
             "$ref": "#/components/schemas/Flag"
           },
           "material": {
@@ -590,7 +590,8 @@
             "items": {
               "$ref": "#/components/schemas/ReviewResult"
             },
-            "description": "In the order of LabResult.Ordinal. Can be empty when every place is unread."
+            "minItems": 1,
+            "description": "In the order of LabResult.Ordinal. Never empty: a version with no verified result is Failed and never reaches review (ADR-0018, point 3)."
           },
           "unread": {
             "type": "array",
@@ -677,6 +678,20 @@
             ],
             "maxLength": 50
           },
+          "material": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
           "range": {
             "$ref": "#/components/schemas/Range"
           },
@@ -688,7 +703,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A result the user typed at an unread place (ADR-0018). The API stores it with the unread box as its source."
+        "description": "A result the user typed at an unread place (ADR-0018). The API stores it with the unread box as its source. material and condition are optional (absent means null); the condition is the one the user chose, and it is also the printed condition for a mapping of this result."
       },
       "Mapping": {
         "type": "object",
@@ -725,7 +740,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "The parameter the user confirmed for a printed name. name, material and condition are as printed (LabResult.PrintedName, Material, Condition before any correction) and are the alias key (ADR-0011). It applies to every accepted result of this version with exactly that name, material and printed condition, and to no other result. A correction of condition changes one result and not the key."
+        "description": "The parameter the user confirmed for a printed name. name, material and condition are as printed (LabResult.PrintedName, Material, Condition before any correction) and are the alias key (ADR-0011). It applies to every accepted result and every entered result of this version with exactly that name, material and printed condition (for an entered result, the condition it was entered with), and to no other result. A correction of condition changes one result and not the key. A mapping that matches no such result is 422 mappingUnknown."
       },
       "ApproveRequest": {
         "type": "object",
@@ -848,10 +863,7 @@
             "minLength": 1
           },
           "status": {
-            "type": "integer",
-            "minimum": 400,
-            "maximum": 599,
-            "description": "The HTTP status."
+            "const": 400
           },
           "detail": {
             "type": "string"
@@ -901,10 +913,7 @@
             "minLength": 1
           },
           "status": {
-            "type": "integer",
-            "minimum": 400,
-            "maximum": 599,
-            "description": "The HTTP status."
+            "const": 400
           },
           "detail": {
             "type": "string"
@@ -934,10 +943,7 @@
             "minLength": 1
           },
           "status": {
-            "type": "integer",
-            "minimum": 400,
-            "maximum": 599,
-            "description": "The HTTP status."
+            "const": 409
           },
           "detail": {
             "type": "string"
@@ -972,10 +978,7 @@
             "minLength": 1
           },
           "status": {
-            "type": "integer",
-            "minimum": 400,
-            "maximum": 599,
-            "description": "The HTTP status."
+            "const": 422
           },
           "detail": {
             "type": "string"
@@ -1003,6 +1006,7 @@
                     "unreadOpen",
                     "unreadUnknown",
                     "resultUnknown",
+                    "mappingUnknown",
                     "collectedAtMissing",
                     "invalidValue",
                     "duplicate"

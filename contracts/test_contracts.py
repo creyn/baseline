@@ -468,6 +468,42 @@ class ApiContract(unittest.TestCase):
         self.assertEqual(mine(place['page']), theirs(unread['page']))
         self.assertEqual(mine(place['bbox']), theirs(unread['box']))
 
+    def test_request_fields_mean_the_same_as_in_text_v1(self):
+        text = SCHEMAS['text.v1']
+        result = text['$defs']['result']['properties']
+        comp = self.api['components']['schemas']
+        for schema, fields in (('Correction', ('value', 'unit', 'condition')),
+                               ('EnteredResult', ('name', 'value', 'unit', 'material', 'condition')),
+                               ('Mapping', ('name', 'material', 'condition'))):
+            for field in fields:
+                with self.subTest(schema=schema, field=field):
+                    self.assertEqual(inline(comp[schema]['properties'][field], self.api),
+                                     inline(result[field], text))
+        self.assertNotIn('material', comp['EnteredResult']['required'])
+        self.assertNotIn('condition', comp['EnteredResult']['required'])
+
+    def test_a_review_has_at_least_one_result(self):
+        doc = example('api.v1.review-response.json')
+        doc['results'] = []
+        self.assertNotEqual(api_errors(self.api, 'ReviewResponse', doc), [])
+
+    def test_approve_declares_409_and_422_and_a_mapping_without_a_result_is_a_code(self):
+        post = self.api['paths']['/documents/{docId}/versions/{verId}/approve']['post']
+        for status in ('400', '401', '404', '409', '422', '500', '503'):
+            self.assertIn(status, post['responses'])
+        codes = self.api['components']['schemas']['InvalidApprovalProblem']['properties']['errors']['items']['properties']['code']['enum']
+        self.assertIn('mappingUnknown', codes)
+
+    def test_a_concrete_problem_fixes_its_status(self):
+        comp = self.api['components']['schemas']
+        for name, status in (('InvalidRequestProblem', 400), ('AntiforgeryProblem', 400),
+                             ('VersionChangedProblem', 409), ('InvalidApprovalProblem', 422)):
+            with self.subTest(problem=name):
+                self.assertEqual(comp[name]['properties']['status'], {'const': status})
+        doc = example('api.v1.problem-version-changed.json')
+        doc['status'] = 422
+        self.assertNotEqual(api_errors(self.api, 'VersionChangedProblem', doc), [])
+
     def test_the_review_is_made_of_sql_fields_only(self):
         """No page list, no page hash of an unread place: the page image and its words are out of scope."""
         comp = self.api['components']['schemas']

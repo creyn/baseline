@@ -52,6 +52,16 @@ A request that fails the schema, has an unknown field or no `rowVersion`, or has
 - **WHEN** a corrected value is `12,5,3`
 - **THEN** the answer is 422 and its `errors` hold the code `invalidValue`
 
+#### Scenario: A mapping that matches no result
+
+- **WHEN** a mapping's name, material and condition match no accepted or entered result of the version
+- **THEN** the answer is 422 and its `errors` hold the code `mappingUnknown` at `/mappings/{i}`
+
+#### Scenario: Order of checks
+
+- **WHEN** a request has no antiforgery token and also a malformed body
+- **THEN** the answer is 400 `/problems/antiforgery-token`
+
 #### Scenario: Corrected and rejected
 
 - **WHEN** a result id is in `corrections` and in `rejected`
@@ -73,7 +83,7 @@ The API SHALL answer 422 with `/problems/invalid-approval` and write nothing whe
 
 ### Requirement: Errors are problem details
 
-Errors SHALL be `application/problem+json` as in RFC 9457, with `type`, `title` and `status` (the HTTP status). Both calls SHALL declare 400, 401, 404, 409 (the read only for a version that is not `PendingReview`), 500 and 503. A 409 SHALL add `versionStatus` and `rowVersion`, and a 422 SHALL add `errors` with a JSON Pointer and a code. The 503 SHALL declare a `Retry-After` header. Every concrete problem SHALL list its fields and allow no other. A problem SHALL NOT hold a value, a name or any text of a document.
+Errors SHALL be `application/problem+json` as in RFC 9457, with `type`, `title` and `status` (the HTTP status). Both calls SHALL declare 400, 401, 404, 409 (the read only for a version that is not `PendingReview`), 500 and 503. A 500 on the approval MAY have written: a retry with the same `rowVersion` writes once or gets 409 with `versionStatus` `Approved`. The checks SHALL run in this order: 401, 400 antiforgery token, 400 invalid request, 404, 409, 422. A 409 SHALL add `versionStatus` and `rowVersion`, and a 422 SHALL add `errors` with a JSON Pointer and a code. The 503 SHALL declare a `Retry-After` header. Every concrete problem SHALL list its fields and allow no other. A problem SHALL NOT hold a value, a name or any text of a document.
 
 #### Scenario: A conflict
 
