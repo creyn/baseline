@@ -26,7 +26,7 @@ This set replaces an earlier one (2026-11-17 to 2026-11-20), which is in the Git
 | 0018 | [Results that cannot be read go to review, and words OCR is unsure of are marked](0018-unread-results-and-low-confidence-words.md) | Accepted |
 | 0019 | [Deployment with Bicep through the Azure CLI, all resources in one group, and a smoke test on a test user](0019-deployment-with-bicep-and-a-smoke-test.md) | Accepted |
 | 0020 | [Dependency updates: proposed after a waiting time, majors one by one, never merged automatically](0020-dependency-updates-after-a-waiting-time.md) | Accepted |
-| 0021 | [Dependabot pull requests: at most four open, live evals only on demand](0021-dependabot-pull-requests-without-live-evals.md) | Accepted |
+| 0021 | [Dependabot pull requests: a few open at once, live evals only on demand](0021-dependabot-pull-requests-without-live-evals.md) | Accepted |
 | 0022 | [A lead agent and developer subagents, each in its own worktree](0022-a-lead-agent-and-developer-subagents.md) | Accepted |
 | 0023 | [Usage alerts on the AI services](0023-usage-alerts-on-the-ai-services.md) | Accepted |
 | 0024 | [A monthly cost limit with a pause switch](0024-a-monthly-cost-limit-with-a-pause-switch.md) | Accepted |
