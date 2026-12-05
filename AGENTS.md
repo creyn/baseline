@@ -65,4 +65,5 @@ python3 -m unittest discover -s evals/synthetic   # the generator tests need req
 python3 -m unittest discover -s evals/extraction  # offline evals: fake AI services, every metric 100%
 python3 -m unittest discover -s tools/smoke       # the smoke test's own parts; needs the extractor's requirements
 node --test 'spikes/**/*.test.mjs'   # the quotes are needed on Node 22
+(cd web && npm ci && npm run lint && npm run typecheck && npm test && npm run build)   # the UI; Node 22
 ```
