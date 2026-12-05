@@ -1,0 +1,8 @@
+{
+  "type": "/problems/version-changed",
+  "title": "The version changed",
+  "status": 409,
+  "detail": "The version is not waiting for review any more.",
+  "versionStatus": "Approved",
+  "rowVersion": "AAAAAAAAB9E="
+}

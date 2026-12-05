@@ -1,0 +1,9 @@
+{
+  "type": "/problems/invalid-approval",
+  "title": "The decision cannot be approved",
+  "status": 422,
+  "errors": [
+    { "pointer": "/rejected", "code": "noAcceptedResult" },
+    { "pointer": "/dismissed", "code": "unreadOpen" }
+  ]
+}

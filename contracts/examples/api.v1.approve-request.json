@@ -1,0 +1,29 @@
+{
+  "rowVersion": "AAAAAAAAB9A=",
+  "corrections": [
+    {
+      "resultId": "019ab3c4-7001-7000-8000-000000000003",
+      "unit": "µIU/ml",
+      "collectedAt": "2026-04-10T07:25:00+02:00",
+      "collectedHasTime": true
+    }
+  ],
+  "rejected": [
+    "019ab3c4-7001-7000-8000-000000000001"
+  ],
+  "entered": [
+    {
+      "unreadOrdinal": 0,
+      "name": "Witamina D",
+      "value": "32,5",
+      "unit": "ng/ml",
+      "range": { "text": "30 - 100", "low": "30", "high": "100", "kind": "interval" },
+      "collectedAt": "2026-04-10T07:25:00+02:00",
+      "collectedHasTime": true
+    }
+  ],
+  "dismissed": [],
+  "mappings": [
+    { "name": "Tyreotropina (TSH)", "material": "surowica", "condition": null, "parameter": "TSH" }
+  ]
+}

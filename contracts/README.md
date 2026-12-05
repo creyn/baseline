@@ -8,6 +8,14 @@ The messages between the pipeline's services and the blob formats that one servi
 | [manifest.v1.schema.json](manifest.v1.schema.json) | `manifest.json` in a version's ZIP: the page order (minimal) | browser | checker, extractor |
 | [text.v1.schema.json](text.v1.schema.json) | `text/{userId}/{docId}/{verId}.json`: words, fragments, dates, results, and the places of results that could not be read (`unread`, ADR-0018) | extractor | API |
 
+The HTTP contract between the UI and the API is a different kind of file:
+
+| File | What it describes | Used by |
+|---|---|---|
+| [api.v1.openapi.json](api.v1.openapi.json) | OpenAPI 3.1: the calls of the review screen (U3), read the version under review and approve it. Errors are RFC 9457 problem details. Spec: [review-contract](../openspec/changes/add-review-screen/specs/review-contract/spec.md) | the UI (against a mock), the API |
+
+JSON, not YAML, because the tests need only `jsonschema`. Its examples are `examples/api.v1.*.json`; the tests validate each against its schema in `components.schemas` (the table is in `test_contracts.py`). Field names that mean the same as in `text.v1` have the same definition, and a test keeps them equal. It is a draft until the first release, like the other v1 files.
+
 ## Rules
 
 - **Strict schemas, tolerant receivers.** A schema lists every allowed field, so a sender's tests catch a field that should not be there. A receiver reads only the fields it knows.
