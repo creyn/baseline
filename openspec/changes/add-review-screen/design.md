@@ -16,16 +16,45 @@ Decisions: [ADR-0006](../../../docs/adr/0006-document-lifecycle-and-review.md) (
 
 | Call | Answer |
 |---|---|
-| `GET /documents/{docId}/versions/{verId}/review` | 200 `ReviewResponse`; 409 when the version is not `PendingReview` |
-| `POST /documents/{docId}/versions/{verId}/approve` | 200 `ApproveResponse`; 409 changed; 422 not valid |
+| `GET /documents/{docId}/versions/{verId}/review` | 200 `ReviewResponse`; 400 a path id is not a UUIDv7; 409 when the version is not `PendingReview` |
+| `POST /documents/{docId}/versions/{verId}/approve` | 200 `ApproveResponse`; 400 malformed or no antiforgery token; 409 changed; 422 a rule is broken |
 
-Both: 401 without a session, 404 for a missing version or one that is not the user's (the same answer, G3), 503 when a service is down.
+Both: 401 without a session, 404 for a missing version or one that is not the user's (the same answer, G3), 500 for an error in the API, 503 when a service is down (with `Retry-After` when known). Nothing is written on any answer but 200.
 
-- **The review response** has `docId`, `verId`, `status`, `rowVersion`, `pages[]`, `results[]` and `unread[]`. A result has the `text.v1` fields (`name`, `value`, `unit`, `range`, `flagPrinted`, `flag`, `material`, `condition`, `collectedAt`, `collectedHasTime`, `lowConfidence`) and the fields the API adds: `id`, `page`, `pageSha`, `bbox`, `computedFlag` and `suggestion`. A test keeps the shared definitions equal to `text.v1`.
-- **The approval request** has `rowVersion`, `corrections[]` (by result id; a field that is absent stays), `rejected[]` (result ids), `entered[]` (a result typed at an unread place), `dismissed[]` (ordinals of unread places) and `mappings[]`. Results that are not rejected are accepted. The request is one document, as in the sequence: nothing is saved before approval, so a closed browser loses the corrections (the sequence says so).
+- **The review response** has `docId`, `verId`, `status`, `rowVersion`, `results[]` and `unread[]`. A result has the `text.v1` fields (`name`, `value`, `unit`, `range`, `flagPrinted`, `flag`, `material`, `condition`, `collectedAt`, `collectedHasTime`, `lowConfidence`) and the fields the API adds: `id`, `page`, `pageSha`, `bbox`, `computedFlag` and `suggestion`. A test keeps the shared definitions (also the box, the flag and the date) equal to `text.v1`.
+- **The read uses SQL only** (sequence U3), never the text blob. Every field has a source in [data-model.md](../../../docs/data-model.md):
+
+  | Field | Source |
+  |---|---|
+  | `docId`, `verId`, `status`, `rowVersion` | `Version` |
+  | `results[].id`, `name`, `value`, `unit`, `range`, `flagPrinted`, `flag`, `material`, `condition`, `collectedAt`, `collectedHasTime`, `lowConfidence` | `LabResult` columns |
+  | `results[].pageSha` | `LabResult.PageSha256` |
+  | `results[].bbox`, `results[].page` | `LabResult.Source` (the boxes; the page is a data-model change, see below), joined into one box by code |
+  | `computedFlag`, `suggestion` | code, from the value, the range and the alias table (ADR-0011) |
+  | `unread[].ordinal`, `page`, `bbox`, `fields` | `Extraction.Unread` (the position in the array is the ordinal) |
+
+  There is no `pages[]` and no page hash on an unread place: the page image is out of scope. Data-model changes this needs are in tasks 7.2.
+- **The approval request** has `rowVersion`, `corrections[]` (by result id; a field that is absent stays), `rejected[]` (result ids), `entered[]` (a result typed at an unread place), `dismissed[]` (ordinals of unread places) and `mappings[]`. Results that are not rejected are accepted. The request is one document, as in the sequence: nothing is saved before approval, so a closed browser loses the corrections (the sequence says so). It needs the antiforgery token in a header.
+- **Antiforgery** ([ADR-0013](../../../docs/adr/0013-application-security-baseline.md), points 1 and 7): the POST needs the token in the header `X-Antiforgery-Token`. Without it, or with a wrong one, the answer is 400 `/problems/antiforgery-token`. ADR-0013 names neither the header nor where the UI gets the token, so both are placeholders, to check. The mock accepts any non-empty token and refuses a missing one.
+- **400 or 422.** A request that is malformed (fails the schema, has an unknown field or no `rowVersion`, a path id that is not a UUIDv7) is 400 `/problems/invalid-request`. A request that is well formed but breaks a rule of the review is 422 `/problems/invalid-approval`, including a value text that is not a valid value (`invalidValue`). 400 is checked first.
+- **Condition.** `Correction.condition` is the measurement condition the user chose for one result (fasting, after a load). `Mapping.condition` is the condition as printed, part of the alias key with the printed name and the material ([ADR-0011](../../../docs/adr/0011-lab-parameters-units-and-ranges.md)). A mapping applies to every accepted result of this version whose printed name, material and printed condition equal the mapping's, and to no other. A correction of a result's condition does not change the key it is matched by.
 - **Values travel as text**, as printed or as typed, up to the length of their column. The decimal comma or dot is not converted in the UI: numbers and normalised values are made in .NET ([ADR-0011](../../../docs/adr/0011-lab-parameters-units-and-ranges.md)), and `text.v1` keeps values as printed.
 - **`rowVersion` is opaque**: the client sends back what it was shown. The pattern in the schema is the base64 of an 8-byte `rowversion`.
-- **Problem types:** `/problems/version-changed` (409) with `versionStatus` and `rowVersion`, and `/problems/invalid-approval` (422) with `errors[]` of a JSON Pointer and a code (`noAcceptedResult`, `unreadOpen`, `unreadUnknown`, `resultUnknown`, `collectedAtMissing`, `invalidValue`, `duplicate`). A problem never holds content of a document.
+- **Problem types:** `/problems/invalid-request` (400), `/problems/antiforgery-token` (400), `/problems/version-changed` (409) with `versionStatus` and `rowVersion`, and `/problems/invalid-approval` (422) with `errors[]`. Every concrete problem is strict: it lists its fields and allows no other, and a test refuses an extra field. A problem never holds content of a document.
+- **The 422 codes.** Each error has a code and a JSON Pointer into the request body:
+
+  | Code | When | Pointer |
+  |---|---|---|
+  | `noAcceptedResult` | no result is left accepted and `entered` is empty | `/rejected` |
+  | `unreadOpen` | an unread place is in neither `entered` nor `dismissed` | `/dismissed` |
+  | `unreadUnknown` | an ordinal in `entered` or `dismissed` is not a place of this version | `/entered/{i}/unreadOrdinal` or `/dismissed/{i}` |
+  | `resultUnknown` | a result id in `corrections` or `rejected` is not a result of this version | `/corrections/{i}/resultId` or `/rejected/{i}` |
+  | `collectedAtMissing` | an accepted result has no `collectedAt` and no correction gives one | `/corrections` |
+  | `invalidValue` | a value, unit or range text is not valid (empty, or other text mixed into digits) | `/corrections/{i}/value`, `/entered/{i}/value` (or `unit`, `range`) |
+  | `duplicate` | the same place is entered twice, or both entered and dismissed; a result id is in `corrections` twice, or both corrected and rejected; a mapping key repeats | the second occurrence: `/entered/{i}`, `/dismissed/{i}`, `/corrections/{i}`, `/rejected/{i}` or `/mappings/{i}` |
+
+  `i` is the index in the array. A request can have several errors; the API lists all it finds.
+- **Retry.** `Retry-After` is declared on 503. The UI retries a failed call at most 3 times (a starting value) with a growing wait, or the `Retry-After` wait when it is given, then shows a message with a retry button. Approval is idempotent through `rowVersion`: a retry after a 500, a 503 or a lost response either writes once or gets 409 `Approved`.
 - **The cookie** is declared as a security scheme with a placeholder name. The sign-in change names it.
 - **YAML or JSON.** The file is JSON, because the contracts test needs only `jsonschema` and PyYAML is not in `contracts/requirements.txt`. Moving to YAML is a later, mechanical change.
 
@@ -38,6 +67,8 @@ The diagram is not changed. These are the differences the contract settles, to b
 3. **State of an unread place.** [data-model.md](../../../docs/data-model.md) says the review change adds a stored state for each place (open, entered, dismissed). The sequence stores nothing before approval, so the two agree: the state lives in the form until approval, the approval carries the outcome (`entered[]`, `dismissed[]`), and the API stores it in the approval transaction.
 4. **Names.** The diagram says `bbox` and `pageSha`; `text.v1` says `box` and the page `sha256`. The contract keeps the diagram's `bbox` and `pageSha` for the fields it adds, and `text.v1` names for everything copied from it.
 5. **`collectedAt`.** A result can have none (`text.v1`), and the data model requires it before approval. The form asks for it, and the API answers 422 `collectedAtMissing` if it is still absent.
+6. **The read of a version that is not `PendingReview`.** The diagram's GET filters on `status = PendingReview`, so another status finds no row. The contract answers 409 with `versionStatus` instead, so the UI can say what happened to the version.
+7. **The page and the box of a result.** The data model has `LabResult.Source` with the boxes and `PageSha256`, but does not say that the page number is stored. The contract needs it: tasks 7.2.
 
 ### The UI
 
@@ -54,9 +85,9 @@ The diagram is not changed. These are the differences the contract settles, to b
 - **The mock** serves the review example, keeps the `rowVersion` in memory, and answers like the API: 409 for a second approval or a stale `rowVersion`, 422 when no result is accepted or a place is open. Tests change its state to make each case. It also has handlers for 401, 404 and 503, and a delay, so the loading state is visible.
 - **The form** holds one entry per result (accepted, rejected, edited fields) and one per unread place (open, entered, dismissed). The approve button is off until at least one result is accepted or entered and no place is open. The same rules are in the API, so a bypassed button gets 422.
 - **A value accepts a decimal comma or dot** (`12,5` and `12.5`), with an optional `<` or `>` and the printed words ("nie wykryto"). A value with other text mixed into digits is refused with a message. The text is sent as typed.
-- **After a 409** the UI reloads the review and, when the version is still `PendingReview` with a new `rowVersion`, keeps the form and shows a message; when `versionStatus` is `Approved` it shows the approved state; when it is `Superseded`, it says a newer version replaced this one.
-- **No double approval.** The button is off while the call runs. A retry after a lost response gets 409 with `Approved`, and the UI shows that as done, not as an error.
-- **No token and no personal data in the browser.** The UI calls the API with the cookie only (`credentials: 'same-origin'`). It stores nothing in `localStorage`. No value, name or page leaves the page except to the API.
+- **After a 409** the UI acts on `versionStatus`, on the read and on the approval alike. The table is in the screen spec (requirement "A 409 shows the current state").
+- **No double approval.** The button is off while the call runs. A retry after a lost response, a 500 or a 503 gets 409 with `Approved` when the first try had succeeded, and the UI shows that as done, not as an error. After a 500 on the approval the UI tries once more by itself, then shows a message with a retry button.
+- **No access token and no personal data in the browser.** The UI calls the API with the cookie and, on the POST, the antiforgery header (`credentials: 'same-origin'`). It stores nothing in `localStorage`. No value, name or page leaves the page except to the API.
 - **Accessibility:** the low-confidence mark and a flag difference have text, not colour alone.
 
 ## Risks and trade-offs

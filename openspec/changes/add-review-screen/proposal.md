@@ -8,7 +8,7 @@ The screen needs an HTTP contract between the UI and the .NET API. Writing it fi
 
 ## What Changes
 
-- **Contract:** [contracts/api.v1.openapi.json](../../../contracts/api.v1.openapi.json), OpenAPI 3.1, with two calls: read the version under review (`GET …/review`) and approve it (`POST …/approve`). Errors are RFC 9457 problem details. Five examples in `contracts/examples/` and a test that they validate against the schemas in the file. [contracts/README.md](../../../contracts/README.md) lists it.
+- **Contract:** [contracts/api.v1.openapi.json](../../../contracts/api.v1.openapi.json), OpenAPI 3.1, with two calls: read the version under review (`GET …/review`) and approve it (`POST …/approve`). Errors are RFC 9457 problem details. Seven examples in `contracts/examples/` and a test that they validate against the schemas in the file. [contracts/README.md](../../../contracts/README.md) lists it.
 - **Specs:** two new capabilities, `review-screen` (what the user sees and can do) and `review-contract` (what the API promises).
 - **UI (later tasks of this change):** `web/`, React, TypeScript and Vite: a skeleton, the results of one version, the unread places, the correction form, approval, and flow tests, all against a mock API (MSW).
 

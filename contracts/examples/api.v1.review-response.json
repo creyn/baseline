@@ -3,12 +3,6 @@
   "verId": "019ab3c4-6e7f-7081-8b2c-3d4e5f6a7b8c",
   "status": "PendingReview",
   "rowVersion": "AAAAAAAAB9A=",
-  "pages": [
-    {
-      "index": 1,
-      "pageSha": "aff0b30059ed8c3c4b213d0ebc84b75a579a0ddd063e56544e43f57775a42f94"
-    }
-  ],
   "results": [
     {
       "id": "019ab3c4-7001-7000-8000-000000000001",
@@ -72,7 +66,6 @@
     {
       "ordinal": 0,
       "page": 1,
-      "pageSha": "aff0b30059ed8c3c4b213d0ebc84b75a579a0ddd063e56544e43f57775a42f94",
       "bbox": { "x": 0.08, "y": 0.58, "w": 0.63, "h": 0.012 },
       "fields": ["value", "unit"]
     }

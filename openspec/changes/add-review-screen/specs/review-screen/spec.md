@@ -106,7 +106,17 @@ The approve button SHALL be off when no result is accepted or entered. When the 
 
 ### Requirement: Approve with the rowVersion shown
 
-Approval SHALL send `POST /documents/{docId}/versions/{verId}/approve` with the `rowVersion` from the review response, unchanged. After a 200 the screen SHALL show the version as approved.
+Approval SHALL send `POST /documents/{docId}/versions/{verId}/approve` with the `rowVersion` from the review response, unchanged, and with the antiforgery token in a header ([ADR-0013](../../../../docs/adr/0013-application-security-baseline.md), point 1). ADR-0013 names neither the header nor where the UI gets the token, so both are to check; the UI holds the token in memory only. After a 200 the screen SHALL show the version as approved.
+
+#### Scenario: The antiforgery token is sent
+
+- **WHEN** the approval request is sent
+- **THEN** it carries the antiforgery token header
+
+#### Scenario: The token is refused
+
+- **WHEN** the approval gets 400 `/problems/antiforgery-token`
+- **THEN** the screen shows a message that the page must be reloaded, keeps the form and does not show the version as approved
 
 #### Scenario: Approve
 
@@ -120,7 +130,16 @@ Approval SHALL send `POST /documents/{docId}/versions/{verId}/approve` with the 
 
 ### Requirement: A 409 shows the current state
 
-On 409 the screen SHALL read `versionStatus` and `rowVersion` from the problem and show the state of the version. Nothing SHALL be treated as approved by this answer unless `versionStatus` is `Approved`.
+On a 409, from the review call or from the approval, the screen SHALL read `versionStatus` and `rowVersion` from the problem and act on `versionStatus`. Nothing SHALL be treated as approved by this answer unless `versionStatus` is `Approved`.
+
+| `versionStatus` | The screen |
+|---|---|
+| `PendingReview` | Reloads the review with the new `rowVersion`, keeps the form for the results that still exist, and shows a message that the version changed. |
+| `Approved` | Shows the approved state. On an approval (also a retry) it counts as done, without an error. |
+| `Uploaded` | Says the document is still being processed, offers no approval, and offers a retry of the read. |
+| `Blocked`, `Failed` | Says there is nothing to review here, offers no approval, and offers the way back to the document. |
+| `Superseded` | Says a newer version replaced this one, offers no approval, and offers the way to the newer version. |
+| `Archived` | Says a newer version was approved and this one is kept as history, offers no approval, and offers the way back to the document. |
 
 #### Scenario: Approved in another tab
 
@@ -136,6 +155,26 @@ On 409 the screen SHALL read `versionStatus` and `rowVersion` from the problem a
 
 - **WHEN** the approval gets 409 with `versionStatus` `Superseded`
 - **THEN** the screen says a newer version replaced this one and offers no approval
+
+#### Scenario: Still processing
+
+- **WHEN** the review call gets 409 with `versionStatus` `Uploaded`
+- **THEN** the screen says the document is still being processed, shows no rows and offers no approval
+
+#### Scenario: Nothing to review
+
+- **WHEN** the review call gets 409 with `versionStatus` `Blocked` or `Failed`
+- **THEN** the screen says there is nothing to review here and offers no approval
+
+#### Scenario: Archived
+
+- **WHEN** the review call gets 409 with `versionStatus` `Archived`
+- **THEN** the screen says a newer version was approved and offers no approval
+
+#### Scenario: Already approved on open
+
+- **WHEN** the review call gets 409 with `versionStatus` `Approved`
+- **THEN** the screen shows the approved state
 
 ### Requirement: Nothing is approved twice
 
@@ -153,7 +192,7 @@ The screen SHALL send at most one approval at a time, and the approve button SHA
 
 ### Requirement: Loading and error states
 
-While the review loads, the screen SHALL show a loading state. When the call fails, it SHALL show an error with a retry button and keep the user's changes in the form. 401, 404 and 503 SHALL each have a message of their own.
+While the review loads, the screen SHALL show a loading state. When a call fails, it SHALL show an error with a retry button and keep the user's changes in the form. 401, 404, 500 and 503 SHALL each have a message of their own. A failed call SHALL be retried by itself at most 3 times (a starting value), after the `Retry-After` wait when the answer gives one, and then the message with the retry button appears. On the approval, one automatic retry after a 500 is safe, because approval is idempotent through `rowVersion`: a second try after a success gets 409 with `versionStatus` `Approved`.
 
 #### Scenario: Loading
 
@@ -164,6 +203,21 @@ While the review loads, the screen SHALL show a loading state. When the call fai
 
 - **WHEN** the review call returns 503
 - **THEN** the screen shows an error with a retry button, and a retry sends the call again
+
+#### Scenario: Service down, with a wait
+
+- **WHEN** the review call returns 503 with `Retry-After: 2`
+- **THEN** the screen waits at least 2 seconds before the next try, and after 3 failed tries shows the error with a retry button
+
+#### Scenario: An error on the approval
+
+- **WHEN** the approval returns 500
+- **THEN** the screen sends one more approval by itself; if that also fails, it shows a message with a retry button and does not show the version as approved
+
+#### Scenario: The retry finds it approved
+
+- **WHEN** the first approval wrote the result but answered 500, and the automatic retry gets 409 with `versionStatus` `Approved`
+- **THEN** the screen shows the version as approved
 
 #### Scenario: Not found
 
@@ -177,7 +231,7 @@ While the review loads, the screen SHALL show a loading state. When the call fai
 
 ### Requirement: Texts and secrets
 
-Every text the user sees SHALL be in Polish and in a locale file, as ADR-0002 (point 4) requires. The UI SHALL hold no token and no key, and SHALL store no result, name or page in the browser's storage.
+Every text the user sees SHALL be in Polish and in a locale file, as ADR-0002 (point 4) requires. The UI SHALL hold no access token and no key (the antiforgery token is kept in memory only), and SHALL store no result, name or page in the browser's storage.
 
 #### Scenario: A literal text
 

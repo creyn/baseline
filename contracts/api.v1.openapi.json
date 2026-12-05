@@ -3,7 +3,7 @@
   "info": {
     "title": "Baseline API: review (U3)",
     "version": "1.0",
-    "description": "Only the calls of the review screen (U3): read the version under review and approve it. v1 is a draft until the first release (contracts/README.md). Sequence: docs/sequences/03-review.svg. Every call needs the session cookie (ADR-0010); a call without it gets 401. A document or version of another user is a 404 (G3). No call here returns the words or an image of a page."
+    "description": "Only the calls of the review screen (U3): read the version under review and approve it. v1 is a draft until the first release (contracts/README.md). Sequence: docs/sequences/03-review.svg. Every call needs the session cookie (ADR-0010); a call without it gets 401. A document or version of another user is a 404 (G3). The read uses SQL only. No call here returns the words or an image of a page. A malformed request is 400, a broken rule of the review is 422."
   },
   "servers": [
     {
@@ -56,6 +56,16 @@
               }
             }
           },
+          "400": {
+            "description": "A path identifier is not a UUIDv7.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestProblem"
+                }
+              }
+            }
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -63,7 +73,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "The version is not PendingReview (approved in another tab, superseded by a newer version).",
+            "description": "The version is not PendingReview (the diagram's read filters on PendingReview and gives 404; this contract answers 409 with versionStatus).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -71,6 +81,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -82,7 +95,7 @@
       "post": {
         "operationId": "approveVersion",
         "summary": "Approve the version in one transaction (ADR-0006, point 4).",
-        "description": "Sets the version to Approved only when it is PendingReview and its rowVersion is the one sent. The previous Approved version of the document becomes Archived in the same transaction. A repeat of a call that succeeded gets 409 with versionStatus Approved: the UI shows the approved version.",
+        "description": "Sets the version to Approved only when it is PendingReview and its rowVersion is the one sent. The previous Approved version of the document becomes Archived in the same transaction. Approval is idempotent through rowVersion: a repeat of a call that succeeded gets 409 with versionStatus Approved, and nothing is written twice. A 500 or 503 wrote nothing.",
         "parameters": [
           {
             "name": "docId",
@@ -99,6 +112,16 @@
             "schema": {
               "$ref": "#/components/schemas/Uuidv7"
             }
+          },
+          {
+            "name": "X-Antiforgery-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The ASP.NET antiforgery token (ADR-0013, point 1). The header name is a placeholder (to check). Where the UI gets the token is not in ADR-0013 (to check)."
           }
         ],
         "requestBody": {
@@ -122,6 +145,23 @@
               }
             }
           },
+          "400": {
+            "description": "Malformed request, or the antiforgery token is missing or wrong.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AntiforgeryProblem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -139,7 +179,7 @@
             }
           },
           "422": {
-            "description": "The decision is not valid. Nothing was written.",
+            "description": "A rule of the review is broken. Nothing was written.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -147,6 +187,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -185,12 +228,31 @@
           }
         }
       },
-      "Unavailable": {
-        "description": "A service the call needs is down. Nothing was written; the UI may retry. Retry-After may be set.",
+      "ServerError": {
+        "description": "An error in the API. Nothing was written.",
         "content": {
           "application/problem+json": {
             "schema": {
               "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "A service the call needs is down. Nothing was written; the UI may retry.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait. May be absent.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
             }
           }
         }
@@ -333,7 +395,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A proposed parameter for the printed name: 1 alias, 2 ICD-9 code, 3 similar known name, 4 the model's suggestion (sequence U3)."
+        "description": "A proposed parameter for the printed name: 1 alias, 2 ICD-9 code, 3 similar known name, 4 the model's suggestion (sequence U3). Computed on every read, not stored."
       },
       "ReviewResult": {
         "type": "object",
@@ -358,17 +420,20 @@
         ],
         "properties": {
           "id": {
+            "description": "LabResult.Id.",
             "$ref": "#/components/schemas/Uuidv7"
           },
           "page": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "The page of the words. Needs the page in LabResult.Source (data-model change, tasks 7.2)."
           },
           "pageSha": {
+            "description": "LabResult.PageSha256.",
             "$ref": "#/components/schemas/Sha256"
           },
           "bbox": {
-            "description": "Around the words of the name, value, unit and range, for highlighting.",
+            "description": "One box around the boxes of the name, value, unit and range in LabResult.Source, made by code.",
             "$ref": "#/components/schemas/Box"
           },
           "name": {
@@ -399,7 +464,7 @@
             "maxLength": 10
           },
           "flag": {
-            "description": "The laboratory's flag, mapped from flagPrinted.",
+            "description": "The laboratory's flag (LabFlag).",
             "$ref": "#/components/schemas/Flag"
           },
           "computedFlag": {
@@ -449,14 +514,13 @@
           }
         },
         "additionalProperties": false,
-        "description": "One extracted result, with the place of its words on the masked page. Field names follow text.v1; id, pageSha, bbox, computedFlag and suggestion are added by the API."
+        "description": "One extracted result. Every field comes from SQL (docs/data-model.md): the LabResult columns, or code from them (computedFlag, suggestion, bbox). Field names follow text.v1."
       },
       "UnreadPlace": {
         "type": "object",
         "required": [
           "ordinal",
           "page",
-          "pageSha",
           "bbox",
           "fields"
         ],
@@ -464,17 +528,14 @@
           "ordinal": {
             "type": "integer",
             "minimum": 0,
-            "description": "The position in unread of the text blob. Stable for a version."
+            "description": "The position in Extraction.Unread. Stable for a version."
           },
           "page": {
             "type": "integer",
             "minimum": 1
           },
-          "pageSha": {
-            "$ref": "#/components/schemas/Sha256"
-          },
           "bbox": {
-            "anyOf": [
+            "oneOf": [
               {
                 "$ref": "#/components/schemas/Box"
               },
@@ -499,24 +560,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A place where a result could not be read (ADR-0018). The user enters it by hand or dismisses it."
-      },
-      "ReviewPage": {
-        "type": "object",
-        "required": [
-          "index",
-          "pageSha"
-        ],
-        "properties": {
-          "index": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "pageSha": {
-            "$ref": "#/components/schemas/Sha256"
-          }
-        },
-        "additionalProperties": false
+        "description": "A place where a result could not be read (ADR-0018). From Extraction.Unread. The user enters it by hand or dismisses it."
       },
       "ReviewResponse": {
         "type": "object",
@@ -525,7 +569,6 @@
           "verId",
           "status",
           "rowVersion",
-          "pages",
           "results",
           "unread"
         ],
@@ -542,20 +585,12 @@
           "rowVersion": {
             "$ref": "#/components/schemas/RowVersion"
           },
-          "pages": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "$ref": "#/components/schemas/ReviewPage"
-            },
-            "description": "In page order."
-          },
           "results": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReviewResult"
             },
-            "description": "In the order of the text blob. Can be empty when every place is unread."
+            "description": "In the order of LabResult.Ordinal. Can be empty when every place is unread."
           },
           "unread": {
             "type": "array",
@@ -565,7 +600,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "The version under review. Never the words of a page and never a page image: the pages come from their own calls, in a later change."
+        "description": "The version under review, from SQL only (the Version, LabResult and Extraction rows). It never depends on the text blob, and it holds no words and no image of a page: those come from their own calls, in a later change."
       },
       "Correction": {
         "type": "object",
@@ -591,6 +626,14 @@
           "range": {
             "$ref": "#/components/schemas/Range"
           },
+          "condition": {
+            "description": "The measurement condition the user chose for this result (fasting, after a load). It changes this result only.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
           "collectedAt": {
             "$ref": "#/components/schemas/Instant"
           },
@@ -599,7 +642,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Changes to one extracted result. A field that is absent stays as extracted; a present field replaces it."
+        "description": "Changes to one extracted result. A field that is absent stays as extracted; a present field replaces it (null clears unit and condition). A result id may be in corrections once, and not also in rejected."
       },
       "EnteredResult": {
         "type": "object",
@@ -682,7 +725,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "The parameter the user confirmed for a printed name, material and condition (ADR-0011)."
+        "description": "The parameter the user confirmed for a printed name. name, material and condition are as printed (LabResult.PrintedName, Material, Condition before any correction) and are the alias key (ADR-0011). It applies to every accepted result of this version with exactly that name, material and printed condition, and to no other result. A correction of condition changes one result and not the key."
       },
       "ApproveRequest": {
         "type": "object",
@@ -757,7 +800,7 @@
         "additionalProperties": false
       },
       "Problem": {
-        "description": "RFC 9457 problem details. Never content of a document: a problem names fields and identifiers only.",
+        "description": "RFC 9457 problem details, for 401, 404, 500 and 503. Never content of a document: a problem names fields and identifiers only.",
         "type": "object",
         "required": [
           "type",
@@ -786,83 +829,191 @@
             "type": "string"
           }
         },
-        "additionalProperties": true
+        "additionalProperties": false
+      },
+      "InvalidRequestProblem": {
+        "description": "400. The request is malformed: it fails the schema, has an unknown field or a missing rowVersion, or a path identifier is not a UUIDv7. Rule violations are 422, not this. Nothing is written.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/invalid-request"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599,
+            "description": "The HTTP status."
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "pointer",
+                "code"
+              ],
+              "properties": {
+                "pointer": {
+                  "type": "string",
+                  "description": "A JSON Pointer into the request body or, for a path identifier, the parameter name."
+                },
+                "code": {
+                  "enum": [
+                    "malformed"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AntiforgeryProblem": {
+        "description": "400. The antiforgery token header is missing or wrong (ADR-0013, points 1 and 7). Nothing is written.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/antiforgery-token"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599,
+            "description": "The HTTP status."
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "VersionChangedProblem": {
         "description": "409. The version is not PendingReview any more, or its rowVersion changed. The UI shows the current state (ADR-0006, point 4). versionStatus is the version's status; status is the HTTP status.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Problem"
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "versionStatus",
+          "rowVersion"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/version-changed"
           },
-          {
-            "type": "object",
-            "required": [
-              "type",
-              "versionStatus",
-              "rowVersion"
-            ],
-            "properties": {
-              "type": {
-                "const": "/problems/version-changed"
-              },
-              "versionStatus": {
-                "$ref": "#/components/schemas/VersionStatus"
-              },
-              "rowVersion": {
-                "$ref": "#/components/schemas/RowVersion"
-              }
-            }
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599,
+            "description": "The HTTP status."
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "versionStatus": {
+            "$ref": "#/components/schemas/VersionStatus"
+          },
+          "rowVersion": {
+            "$ref": "#/components/schemas/RowVersion"
           }
-        ]
+        },
+        "additionalProperties": false
       },
       "InvalidApprovalProblem": {
-        "description": "422. The decision cannot be approved. Nothing is written.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Problem"
+        "description": "422. The decision breaks a rule of the review. Nothing is written. The codes and pointers are in the design of add-review-screen.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "errors"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/invalid-approval"
           },
-          {
-            "type": "object",
-            "required": [
-              "type",
-              "errors"
-            ],
-            "properties": {
-              "type": {
-                "const": "/problems/invalid-approval"
-              },
-              "errors": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "pointer",
-                    "code"
-                  ],
-                  "properties": {
-                    "pointer": {
-                      "type": "string",
-                      "description": "A JSON Pointer into the request body."
-                    },
-                    "code": {
-                      "enum": [
-                        "noAcceptedResult",
-                        "unreadOpen",
-                        "unreadUnknown",
-                        "resultUnknown",
-                        "collectedAtMissing",
-                        "invalidValue",
-                        "duplicate"
-                      ]
-                    }
-                  },
-                  "additionalProperties": false
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599,
+            "description": "The HTTP status."
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "pointer",
+                "code"
+              ],
+              "properties": {
+                "pointer": {
+                  "type": "string",
+                  "description": "A JSON Pointer into the request body."
+                },
+                "code": {
+                  "enum": [
+                    "noAcceptedResult",
+                    "unreadOpen",
+                    "unreadUnknown",
+                    "resultUnknown",
+                    "collectedAtMissing",
+                    "invalidValue",
+                    "duplicate"
+                  ]
                 }
-              }
+              },
+              "additionalProperties": false
             }
           }
-        ]
+        },
+        "additionalProperties": false
       }
     }
   }

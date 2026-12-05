@@ -2,7 +2,7 @@
 
 ### Requirement: The HTTP contract of the review
 
-`contracts/api.v1.openapi.json` SHALL describe, in OpenAPI 3.1, the read of the version under review and its approval, and no other call. Every call SHALL use the session cookie only ([ADR-0010](../../../../docs/adr/0010-identity-users-and-consent.md)), and every identifier SHALL be a UUIDv7 ([ADR-0015](../../../../docs/adr/0015-internal-user-id-and-log-identifiers.md)). It SHALL NOT carry the words or an image of a page, and no field SHALL hold the user's id.
+`contracts/api.v1.openapi.json` SHALL describe, in OpenAPI 3.1, the read of the version under review and its approval, and no other call. Every call SHALL use the session cookie ([ADR-0010](../../../../docs/adr/0010-identity-users-and-consent.md)), the POST SHALL also need the antiforgery token in a header ([ADR-0013](../../../../docs/adr/0013-application-security-baseline.md), points 1 and 7), and every identifier SHALL be a UUIDv7 ([ADR-0015](../../../../docs/adr/0015-internal-user-id-and-log-identifiers.md)). The read SHALL use SQL only: every field of the response has a source in `docs/data-model.md` and none depends on the text blob. It SHALL NOT carry the words or an image of a page, nor a list of pages, and no field SHALL hold the user's id.
 
 #### Scenario: The calls
 
@@ -11,8 +11,13 @@
 
 #### Scenario: Names shared with text.v1
 
-- **WHEN** a field means the same as in `text.v1` (name, value, unit, range, flagPrinted, flag, material, condition, collectedHasTime, and the fields of an unread place)
+- **WHEN** a field means the same as in `text.v1` (name, value, unit, range, flagPrinted, flag, material, condition, collectedAt, collectedHasTime, lowConfidence, the box, and the page and fields of an unread place)
 - **THEN** it has the same name and the same definition
+
+#### Scenario: The antiforgery token
+
+- **WHEN** the approval has no antiforgery token header, or a wrong one
+- **THEN** the answer is 400 `/problems/antiforgery-token` and nothing is written
 
 ### Requirement: Approval with a rowVersion
 
@@ -27,6 +32,30 @@ The review response SHALL carry a `rowVersion`, and the approval request SHALL c
 
 - **WHEN** a version that was approved is approved again
 - **THEN** the answer is 409 with `versionStatus` `Approved`, and nothing is written
+
+### Requirement: 400 for a malformed request, 422 for a broken rule
+
+A request that fails the schema, has an unknown field or no `rowVersion`, or has a path identifier that is not a UUIDv7, SHALL get 400 `/problems/invalid-request`, and nothing is written. A well-formed request that breaks a rule of the review SHALL get 422 `/problems/invalid-approval`, with the codes and pointers of the [design](../../design.md), and nothing is written. A value text that is not a valid value is a rule (`invalidValue`), not a malformed request.
+
+#### Scenario: A missing rowVersion
+
+- **WHEN** the approval has no `rowVersion`
+- **THEN** the answer is 400 `/problems/invalid-request`
+
+#### Scenario: An identifier that is not a UUIDv7
+
+- **WHEN** `verId` in the path is not a UUIDv7
+- **THEN** the answer is 400 `/problems/invalid-request`, on both calls
+
+#### Scenario: A value that is not valid
+
+- **WHEN** a corrected value is `12,5,3`
+- **THEN** the answer is 422 and its `errors` hold the code `invalidValue`
+
+#### Scenario: Corrected and rejected
+
+- **WHEN** a result id is in `corrections` and in `rejected`
+- **THEN** the answer is 422 and its `errors` hold the code `duplicate`
 
 ### Requirement: At least one accepted result, and no open unread place
 
@@ -44,12 +73,17 @@ The API SHALL answer 422 with `/problems/invalid-approval` and write nothing whe
 
 ### Requirement: Errors are problem details
 
-Errors SHALL be `application/problem+json` as in RFC 9457, with `type`, `title` and `status` (the HTTP status). A 409 SHALL add `versionStatus` and `rowVersion`, and a 422 SHALL add `errors` with a JSON Pointer and a code. A problem SHALL NOT hold a value, a name or any text of a document.
+Errors SHALL be `application/problem+json` as in RFC 9457, with `type`, `title` and `status` (the HTTP status). Both calls SHALL declare 400, 401, 404, 409 (the read only for a version that is not `PendingReview`), 500 and 503. A 409 SHALL add `versionStatus` and `rowVersion`, and a 422 SHALL add `errors` with a JSON Pointer and a code. The 503 SHALL declare a `Retry-After` header. Every concrete problem SHALL list its fields and allow no other. A problem SHALL NOT hold a value, a name or any text of a document.
 
 #### Scenario: A conflict
 
 - **WHEN** the API answers 409
 - **THEN** the body has `status` 409, `versionStatus` and `rowVersion`
+
+#### Scenario: A problem with an extra field
+
+- **WHEN** a problem body has a field its schema does not list
+- **THEN** the tests refuse it
 
 #### Scenario: Another user's version
 

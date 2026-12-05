@@ -1,0 +1,8 @@
+{
+  "type": "/problems/invalid-request",
+  "title": "The request is malformed",
+  "status": 400,
+  "errors": [
+    { "pointer": "/rowVersion", "code": "malformed" }
+  ]
+}
