@@ -8,7 +8,7 @@ name: Extraction evals (live)
 # services only.
 on:
   pull_request:
-    paths: ['services/extractor/**', 'evals/**', 'contracts/**', '.github/workflows/evals.yml']
+    paths: ['services/extractor/**', 'evals/**', 'contracts/**', '!contracts/api.*', '!contracts/examples/api.*', '.github/workflows/evals.yml']
   schedule:
     - cron: '0 4 * * 1'
   workflow_dispatch:

@@ -7,7 +7,7 @@ name: Deploy
 on:
   push:
     branches: [main]
-    paths: ['services/extractor/**', 'contracts/**', 'infra/**', 'tools/smoke/**', '.github/workflows/deploy.yml']
+    paths: ['services/extractor/**', 'contracts/**', '!contracts/api.*', '!contracts/examples/api.*', 'infra/**', 'tools/smoke/**', '.github/workflows/deploy.yml']
   workflow_dispatch:
 
 permissions:

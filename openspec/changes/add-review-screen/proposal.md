@@ -39,5 +39,5 @@ Out of scope:
 ## Impact
 
 - No architecture decision changes. The contract follows ADR-0006 (point 6, `rowVersion` and 409; point 5, one accepted result), ADR-0010 (the session cookie only), ADR-0015 (identifiers) and ADR-0018 (unread places, low confidence). Where the sequence diagram and an ADR or RFC 9457 disagree, the [design](design.md) lists it.
-- A change under `contracts/` starts the Deploy workflow (its path filter), which only re-runs a deployment that changes nothing.
+- The API contract does not concern the extractor, so the path filters of the live evals and of Deploy leave out `contracts/api.*` and its examples. Other files under `contracts/` still start both.
 - G3 and G4 are met by the API later: another user's version is a 404, and approval is the only way to `Approved`. The UI never decides either.
