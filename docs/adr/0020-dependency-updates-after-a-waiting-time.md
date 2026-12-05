@@ -4,7 +4,7 @@ Date: 2026-11-27
 
 ## Status
 
-Accepted. Refines point 6 of [ADR-0013](0013-application-security-baseline.md) ("Dependencies are watched: Dependabot for all three toolchains"). The rest of ADR-0013 stands. Changed by [ADR-0021](0021-dependabot-pull-requests-without-live-evals.md): Dependabot pull requests no longer run the live evals by themselves, and only a few are open at once.
+Accepted. Refines point 6 of [ADR-0013](0013-application-security-baseline.md) ("Dependencies are watched: Dependabot for all three toolchains"). The rest of ADR-0013 stands. Changed by [ADR-0021](0021-dependabot-pull-requests-without-live-evals.md): Dependabot pull requests no longer run the live evals by themselves, and each entry has a small limit of open pull requests.
 
 ## Context
 
