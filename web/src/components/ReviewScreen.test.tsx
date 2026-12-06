@@ -97,7 +97,7 @@ describe('ReviewScreen: retry after a 500 or 503', () => {
   it.each([
     ['serverError', 'error.serverError'],
     ['unavailable', 'error.unavailable'],
-  ] as const)('%s: 3 tries in all, then its own message and the retry button', async (kind, text) => {
+  ] as const)('%s: 3 tries, then its own message and the retry button', async (kind, text) => {
     useFakeClock();
     mock.fail(kind);
     renderScreen();
@@ -241,6 +241,6 @@ describe('ReviewScreen: more cases', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(t('error.unauthorized'));
     expect(screen.getAllByRole('rowheader')).toHaveLength(reviewResponse.results.length);
-    expect(screen.getByRole('button', { name: `${t('row.reject')}: ${reviewResponse.results[0]?.name}` })).toHaveAttribute('aria-pressed', 'true');
+    expect(reject).toHaveAttribute('aria-pressed', 'true');
   });
 });

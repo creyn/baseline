@@ -13,7 +13,11 @@ export function App({ pathname = window.location.pathname }: AppProps) {
   return (
     <main>
       <h1>{t('app.name')}</h1>
-      {route ? <ReviewScreen docId={route.docId} verId={route.verId} /> : <p>{t('route.notFound')}</p>}
+      {route ? (
+        <ReviewScreen docId={route.docId} verId={route.verId} />
+      ) : (
+        <p>{t('route.notFound')}</p>
+      )}
     </main>
   );
 }

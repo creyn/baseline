@@ -11,7 +11,8 @@ export function isValidValue(text: string): boolean {
   const value = text.trim();
   if (value === '') return false;
   // Words without digits, such as "nie wykryto", are printed results.
-  if (!/\d/.test(value)) return /\p{L}/u.test(value);
+  // Only plus signs ("+", "++", "+++") are printed results too, as on a urine strip.
+  if (!/\d/.test(value)) return /\p{L}/u.test(value) || /^\++$/.test(value);
   // Digits mixed with other text, such as "12,5,3", are refused.
   return NUMBER.test(value.replace(/^[<>]\s*/, ''));
 }

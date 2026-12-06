@@ -6,6 +6,7 @@ import {
   InvalidApprovalProblem,
   InvalidRequestProblem,
   ReviewResponse,
+  runtime,
   VersionChangedProblem,
 } from './schemas';
 
@@ -42,6 +43,15 @@ describe('the contract examples', () => {
     // A new example without a schema here fails this test, so nothing is left unchecked.
     expect(schema, `no schema for api.v1.${name}.json`).toBeDefined();
     expect(schema?.safeParse(json).success).toBe(true);
+  });
+});
+
+describe('the strict and the runtime schemas', () => {
+  it('the runtime schema ignores an extra field, the strict one refuses it', () => {
+    const example = examples['../../../contracts/examples/api.v1.review-response.json'];
+    const withExtra = { ...(example as object), extra: 1 };
+    expect(runtime.ReviewResponse.safeParse(withExtra).success).toBe(true);
+    expect(ReviewResponse.safeParse(withExtra).success).toBe(false);
   });
 });
 

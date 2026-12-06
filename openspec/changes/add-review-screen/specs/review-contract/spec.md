@@ -2,7 +2,7 @@
 
 ### Requirement: The HTTP contract of the review
 
-`contracts/api.v1.openapi.json` SHALL describe, in OpenAPI 3.1, the read of the version under review and its approval, and no other call. Every call SHALL use the session cookie ([ADR-0010](../../../../docs/adr/0010-identity-users-and-consent.md)), the POST SHALL also need the antiforgery token in a header ([ADR-0013](../../../../docs/adr/0013-application-security-baseline.md), points 1 and 7), and every identifier SHALL be a UUIDv7 ([ADR-0015](../../../../docs/adr/0015-internal-user-id-and-log-identifiers.md)). The read SHALL use SQL only: every field of the response has a source in `docs/data-model.md` and none depends on the text blob. It SHALL NOT carry the words or an image of a page, nor a list of pages, and no field SHALL hold the user's id.
+`contracts/api.v1.openapi.json` SHALL describe, in OpenAPI 3.1, the read of the version under review and its approval, and no other call. Every call SHALL use the session cookie ([ADR-0010](../../../../docs/adr/0010-identity-users-and-consent.md)), the POST SHALL also need the antiforgery token in a header ([ADR-0013](../../../../docs/adr/0013-application-security-baseline.md), points 1 and 7), and every identifier SHALL be a UUIDv7 ([ADR-0015](../../../../docs/adr/0015-internal-user-id-and-log-identifiers.md)). The read SHALL use SQL only: every field of the response has a source in `docs/data-model.md` and none depends on the text blob. It SHALL NOT carry the words or an image of a page, nor a list of pages, and no field SHALL hold the user's id. The API SHALL live under the prefix `/api` (`servers` in the file; the paths stay as they are), so that the UI's own paths, such as the review page, never collide with it.
 
 #### Scenario: The calls
 

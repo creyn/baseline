@@ -119,7 +119,7 @@ describe('POST approve: the order of checks', () => {
     expect(await response.json()).toMatchObject({ type: '/problems/antiforgery-token' });
   });
 
-  it('then 400 for an invalid request: a missing rowVersion, an unknown field, a bad path id', async () => {
+  it('then 400 for an invalid request: no rowVersion, an unknown field, a bad id', async () => {
     const withoutRowVersion = Object.fromEntries(
       Object.entries(validApproval).filter(([key]) => key !== 'rowVersion'),
     );
@@ -285,7 +285,7 @@ describe('POST approve: the 422 codes', () => {
     expect(await errorCodes(response)).toEqual(['mappingUnknown /mappings/0']);
   });
 
-  it('collectedAtMissing: an accepted result with no date and no correction giving one', async () => {
+  it('collectedAtMissing: an accepted result with no date and no correction', async () => {
     const response = await approve({
       ...validApproval,
       corrections: [{ resultId: validApproval.corrections[0]?.resultId, unit: 'IU/ml' }],
@@ -293,10 +293,14 @@ describe('POST approve: the 422 codes', () => {
     expect(await errorCodes(response)).toEqual(['collectedAtMissing /corrections']);
   });
 
-  it('duplicate: corrected and rejected, entered twice, entered and dismissed, a repeated mapping', async () => {
+  it('duplicate: corrected and rejected, entered twice, dismissed too, a mapping twice', async () => {
     const response = await approve({
       ...validApproval,
-      corrections: [...validApproval.corrections, ...validApproval.corrections, { resultId: first?.id, unit: 'x' }],
+      corrections: [
+        ...validApproval.corrections,
+        ...validApproval.corrections,
+        { resultId: first?.id, unit: 'x' },
+      ],
       entered: [...entered, ...entered],
       dismissed: [0],
       mappings: [...validApproval.mappings, ...validApproval.mappings],

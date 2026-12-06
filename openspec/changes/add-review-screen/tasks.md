@@ -35,7 +35,7 @@
 
 - [ ] 5.1 react-hook-form with zod: value, unit, range and date of a row; decimal comma and dot both accepted
 - [ ] 5.2 Unread places: enter a result by hand, or dismiss the place
-- [ ] 5.3 The approve button: off with no accepted result, with an open place, with a field in error, or while a call runs
+- [ ] 5.3 The approve button: off with no accepted result, with an open place, with a field in error, while a call runs, or when a later read failed with a 409 other than `PendingReview` (the page stays mounted then)
 - [ ] 5.4 "Nothing to approve" state when every row is rejected, with the choices to delete or reprocess shown as disabled (U8 and U9 are later)
 
 ## 6. Flow tests
@@ -51,8 +51,7 @@
 
 ## 7. After merge
 
-- [ ] 7.0 The way back to the list or to the document (offered for 404, Blocked, Failed, Superseded and Archived) waits for the document page, a later change
-- [ ] 7.1 Update the approve line of the U3 diagram script (`tools/diagrams/steps.js`) in the change that builds the .NET calls: add `entered[]` and `dismissed[]`, `condition` in a correction, the antiforgery header, and in the 409 answer `versionStatus` instead of `status`; the GET answers 409 for a version that is not `PendingReview`; add the unread places to the read; add 400, 422 and 500; the read always returns `computedFlag` (the diagram computes it only when none is printed); the approval answer is `{ docId, verId, status }`; show the order of checks (401, 400, 404, 409, 422)
+- [ ] 7.1 Update the approve line of the U3 diagram script (`tools/diagrams/steps.js`) in the change that builds the .NET calls: add the `/api` prefix on both paths; add `entered[]` and `dismissed[]`, `condition` in a correction, the antiforgery header, and in the 409 answer `versionStatus` instead of `status`; the GET answers 409 for a version that is not `PendingReview`; add the unread places to the read; add 400, 422 and 500; the read always returns `computedFlag` (the diagram computes it only when none is printed); the approval answer is `{ docId, verId, status }`; show the order of checks (401, 400, 404, 409, 422)
 - [ ] 7.2 Update `docs/data-model.md` in the same change:
   - the state of each unread place (open, entered, dismissed), kept by the approval transaction (ADR-0018);
   - the origin of a result entered by hand (`Source` is the unread box);
@@ -60,3 +59,7 @@
   - nothing else is needed by the read: every other field of the review response is a column or code
 - [ ] 7.3 Name the antiforgery header and say where the UI gets the token (ADR-0013 does not), and the session cookie, in the sign-in change
 - [ ] 7.4 Archive the change when the UI part is done
+
+## 8. Later changes
+
+- [ ] 8.1 The way back to the list or to the document (offered for 404, Blocked, Failed, Superseded and Archived) waits for the document page

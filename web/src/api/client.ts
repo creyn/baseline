@@ -60,31 +60,6 @@ async function toApiError(response: Response): Promise<ApiError> {
   }
 }
 
-async function fetchReview(
-  docId: string,
-  verId: string,
-  signal?: AbortSignal,
-): Promise<ReviewResponse> {
-  let response: Response;
-  try {
-    // The API lives under /api, so the UI's own paths never collide with it.
-    response = await fetch(`/api/documents/${docId}/versions/${verId}/review`, {
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-      signal,
-    });
-  } catch (cause) {
-    if (signal?.aborted) throw cause;
-    throw new ApiError({ kind: 'network' }, cause);
-  }
-  if (!response.ok) throw await toApiError(response);
-
-  // The runtime schema checks the answer against the contract and ignores fields it does not know.
-  const parsed = runtime.ReviewResponse.safeParse(await response.json().catch(() => null));
-  if (!parsed.success) throw new ApiError({ kind: 'unexpected' }, parsed.error);
-  return parsed.data;
-}
-
 // GET /api/documents/{docId}/versions/{verId}/review (operationId getReview).
 // Same origin, session cookie only: no token in the browser (ADR-0010).
 // `signal` lets TanStack Query cancel the request when nobody needs the answer.
@@ -94,10 +69,23 @@ export async function getReview(
   verId: string,
   signal?: AbortSignal,
 ): Promise<ReviewResponse> {
+  let response: Response | undefined;
   try {
-    return await fetchReview(docId, verId, signal);
+    // The API lives under /api, so the UI's own paths never collide with it.
+    response = await fetch(`/api/documents/${docId}/versions/${verId}/review`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (!response.ok) throw await toApiError(response);
+
+    // The runtime schema checks the answer against the contract and ignores unknown fields.
+    const parsed = runtime.ReviewResponse.safeParse(await response.json().catch(() => null));
+    if (!parsed.success) throw new ApiError({ kind: 'unexpected' }, parsed.error);
+    return parsed.data;
   } catch (cause) {
-    if (cause instanceof ApiError || signal?.aborted) throw cause;
-    throw new ApiError({ kind: 'unexpected' }, cause);
+    if (signal?.aborted || cause instanceof ApiError) throw cause;
+    // Without a response the fetch itself failed: offline or a lost connection.
+    throw new ApiError({ kind: response ? 'unexpected' : 'network' }, cause);
   }
 }

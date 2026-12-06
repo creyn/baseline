@@ -187,7 +187,7 @@ The screen SHALL send at most one approval at a time, and the approve button SHA
 
 ### Requirement: Loading and error states
 
-While the review loads, the screen SHALL show a loading state. When a call fails, it SHALL show an error with a retry button and keep the user's changes in the form. 401, 404, 500 and 503 SHALL each have a message of their own. One retry rule applies (the numbers are starting values). The review call SHALL be retried by itself after a 500 or 503 at most 2 times (3 tries in all). The approval SHALL be retried by itself once after a 500 or 503. Both SHALL wait for `Retry-After` when the answer gives it. Then the message with the retry button appears. The automatic retry of the approval is safe, because approval is idempotent through `rowVersion`: a 500 may or may not have written, and a second try either writes once or gets 409 with `versionStatus` `Approved`.
+While the review loads, the screen SHALL show a loading state. When a call fails, it SHALL show an error with a retry button and keep the user's changes in the form. 401, 404, 500 and 503 SHALL each have a message of their own. One retry rule applies (the numbers are starting values). The review call SHALL be retried by itself after a 500 or 503 at most 2 times (3 tries in all). The approval SHALL be retried by itself once after a 500 or 503. Both SHALL wait for `Retry-After` when the answer gives it, up to 30 seconds (a starting value). Then the message with the retry button appears; after a longer `Retry-After` it appears at once, without waiting. The automatic retry of the approval is safe, because approval is idempotent through `rowVersion`: a 500 may or may not have written, and a second try either writes once or gets 409 with `versionStatus` `Approved`.
 
 #### Scenario: Loading
 
@@ -203,6 +203,11 @@ While the review loads, the screen SHALL show a loading state. When a call fails
 
 - **WHEN** the review call returns 503 with `Retry-After: 2`
 - **THEN** the screen waits at least 2 seconds before the next try, and after 3 failed tries in all shows the error with a retry button
+
+#### Scenario: A very long Retry-After
+
+- **WHEN** the review call returns 503 with `Retry-After: 31`
+- **THEN** the screen sends no automatic retry and shows the error with a retry button at once
 
 #### Scenario: An error or an outage on the approval
 

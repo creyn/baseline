@@ -11,7 +11,8 @@ export const MAX_RETRY_AFTER_MS = 30_000;
 // TanStack Query calls this after each failed try. `failureCount` is 0 after the first failure.
 // Return true to try again. Only a 500 or 503 is worth another try by itself: a 400, 401, 404 or
 // 409 would answer the same again, and a network error is left to the retry button.
-// The parameter is typed ApiError so that `useQuery` infers its `error` as an ApiError.
+// The type of `error` in `useQuery` comes from `Register` in queryClient.ts. The parameter is
+// typed ApiError so that it does not widen that type to Error.
 export function shouldRetryReview(failureCount: number, error: ApiError): boolean {
   const failure = failureOf(error);
   if (failure.kind !== 'serverError' && failure.kind !== 'unavailable') return false;

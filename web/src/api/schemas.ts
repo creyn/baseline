@@ -145,7 +145,8 @@ function createSchemas(strict: boolean) {
     status: z.literal('Approved'),
   });
 
-  // Problem details (RFC 9457). `status` is the HTTP status. A problem never holds document content.
+  // Problem details (RFC 9457). `status` is the HTTP status.
+  // A problem never holds document content.
   const Problem = object({
     type: z.string(),
     title: z.string().min(1),

@@ -1,14 +1,17 @@
 import { isValidRange, isValidUnit, isValidValue } from './value';
 
 describe('isValidValue', () => {
-  it.each(['12', '12,5', '12.5', '-3', '-0,5', '<0,5', '> 100', '<-1', 'nie wykryto', 'ujemny'])(
+  it.each([
+    ...['12', '12,5', '12.5', '-3', '-0,5', '<0,5', '> 100', '<-1'],
+    ...['nie wykryto', 'ujemny', '+', '++', '+++'],
+  ])(
     'accepts %s',
     (text) => {
       expect(isValidValue(text)).toBe(true);
     },
   );
 
-  it.each(['', '  ', '12,5,3', '1:160', '12 mg', 'abc1', '--3', '1-2', '<'])(
+  it.each(['', '  ', '12,5,3', '1:160', '12 mg', 'abc1', '--3', '1-2', '<', '+-', '+1'])(
     'refuses "%s"',
     (text) => {
       expect(isValidValue(text)).toBe(false);

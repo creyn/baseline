@@ -424,6 +424,10 @@ class ApiContract(unittest.TestCase):
                 self.assertTrue(ref.startswith('#/'))
                 resolve(self.api, ref)
 
+    def test_the_api_lives_under_the_api_prefix(self):
+        # The UI's own paths (the review page) are on the same domain, so the API has a prefix.
+        self.assertEqual(self.api['servers'], [{'url': '/api'}])
+
     def test_every_operation_has_an_id_and_problem_responses(self):
         ids = []
         for path, item in self.api['paths'].items():

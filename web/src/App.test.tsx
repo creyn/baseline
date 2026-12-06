@@ -15,7 +15,12 @@ describe('App', () => {
     expect(mock.calls.getReview).toBe(1);
   });
 
-  it.each(['/', '/documents', `/documents/${docId}/versions/${verId}`, '/documents/x/versions/y/review'])(
+  it.each([
+    '/',
+    '/documents',
+    `/documents/${docId}/versions/${verId}`,
+    '/documents/x/versions/y/review',
+  ])(
     'shows "not found" for %s, and calls nothing',
     (pathname) => {
       renderWithClient(<App pathname={pathname} />);

@@ -13,10 +13,9 @@ import {
 import { checkApproval } from './approvalRules';
 import { mock } from './mockApi';
 
-// The handlers answer like the API (under /api) in contracts/api.v1.openapi.json, with the same codes and the
-// same order of checks (design.md): 401, 400 antiforgery token, 400 invalid request, 404, 409, 422.
-// A handler is a function that gets a request and returns a response. MSW picks the first handler
-// whose method and path match the request, and the UI never knows it is not the real API.
+// The handlers answer like the API (under /api) in contracts/api.v1.openapi.json, with the same
+// codes and the same order of checks (design.md): 401, 400 antiforgery token, 400 invalid
+// request, 404, 409, 422.
 
 type AnyProblem =
   | Problem
@@ -80,9 +79,13 @@ async function begin(call: 'getReview' | 'approve'): Promise<Response | null> {
 
 // JSON Pointers of a zod issue: the path of the field, "" for the whole body, and for an unknown
 // field the pointer of the field itself.
+// A JSON Pointer escapes ~ as ~0 and / as ~1 (RFC 6901).
+const pointerSegment = (segment: string) => segment.replace(/~/g, '~0').replace(/\//g, '~1');
+
 function pointersOf(issue: z.core.$ZodIssue): string[] {
-  const base = issue.path.map((part) => `/${String(part)}`).join('');
-  return issue.code === 'unrecognized_keys' ? issue.keys.map((key) => `${base}/${key}`) : [base];
+  const base = issue.path.map((part) => `/${pointerSegment(String(part))}`).join('');
+  if (issue.code !== 'unrecognized_keys') return [base];
+  return issue.keys.map((key) => `${base}/${pointerSegment(key)}`);
 }
 
 // Path parameters are text. A path id that is not a UUIDv7 is a malformed request (400).
