@@ -51,6 +51,10 @@ All diagrams are generated from code in [tools/diagrams](tools/diagrams/). Edit 
 
 Every decision is an ADR with its considered options, checked against fixed gates and weighted criteria ([docs/decision-criteria.md](docs/decision-criteria.md)) for a stated workload and cost ([docs/use-cases.md](docs/use-cases.md)).
 
+## UI
+
+The UI lives in [web/](web/README.md): TypeScript and React, built with Vite, with all Polish texts in a locale file.
+
 ## Spikes
 
 Proofs of concept that inform decisions live in [spikes/](spikes/), one folder each, and are published on GitHub Pages:
