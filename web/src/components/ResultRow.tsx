@@ -24,7 +24,7 @@ export function ResultRow({ result, decision, onDecide }: ResultRowProps) {
       <td>{result.value}</td>
       <td>{result.unit}</td>
       <td>{result.range.text}</td>
-      <td>{flagText(result.flag)}</td>
+      <td>{result.flag === null ? null : flagText(result.flag)}</td>
       <td>
         {differs && (
           <>
@@ -34,9 +34,7 @@ export function ResultRow({ result, decision, onDecide }: ResultRowProps) {
         )}
       </td>
       <td>
-        <p>
-          {t('row.page')} {result.page}
-        </p>
+        <p>{t('row.page', { page: result.page })}</p>
         <dl>
           <dt>{t('row.boxX')}</dt>
           <dd>{bbox.x}</dd>

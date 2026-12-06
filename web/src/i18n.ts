@@ -9,10 +9,17 @@ type Path<T> = {
 
 export type TextKey = Path<Texts>;
 
-export function t(key: TextKey): string {
+export type TextParams = Record<string, string | number>;
+
+// Fills `{name}` placeholders, so word order and separators stay in the locale file.
+export function t(key: TextKey, params?: TextParams): string {
   let node: unknown = pl;
   for (const part of key.split('.')) {
     node = (node as Record<string, unknown>)[part];
   }
-  return node as string;
+  const text = node as string;
+  if (!params) return text;
+  return text.replace(/\{(\w+)\}/g, (match, name: string) =>
+    name in params ? String(params[name]) : match,
+  );
 }

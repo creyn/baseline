@@ -5,12 +5,12 @@
   "review": {
     "title": "Przegląd wyników",
     "unread": "Miejsca, których nie udało się odczytać",
-    "unreadHelp": "Wpisanie wyniku ręcznie albo pominięcie miejsca pojawi się w następnym kroku.",
+    "unreadHelp": "Tych wyników nie udało się odczytać z dokumentu.",
     "unreadNone": "Brak nieodczytanych miejsc."
   },
   "counts": {
-    "accepted": "Przyjęte",
-    "rejected": "Odrzucone"
+    "accepted": "Przyjęte: {count}",
+    "rejected": "Odrzucone: {count}"
   },
   "table": {
     "caption": "Wyniki do sprawdzenia",
@@ -30,7 +30,7 @@
     "reject": "Odrzuć",
     "accepted": "Przyjęty",
     "rejected": "Odrzucony",
-    "page": "Strona",
+    "page": "Strona {page}",
     "boxX": "Od lewej",
     "boxY": "Od góry",
     "boxW": "Szerokość",
