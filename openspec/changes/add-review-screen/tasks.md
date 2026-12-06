@@ -51,6 +51,7 @@
 
 ## 7. After merge
 
+- [ ] 7.0 The way back to the list or to the document (offered for 404, Blocked, Failed, Superseded and Archived) waits for the document page, a later change
 - [ ] 7.1 Update the approve line of the U3 diagram script (`tools/diagrams/steps.js`) in the change that builds the .NET calls: add `entered[]` and `dismissed[]`, `condition` in a correction, the antiforgery header, and in the 409 answer `versionStatus` instead of `status`; the GET answers 409 for a version that is not `PendingReview`; add the unread places to the read; add 400, 422 and 500; the read always returns `computedFlag` (the diagram computes it only when none is printed); the approval answer is `{ docId, verId, status }`; show the order of checks (401, 400, 404, 409, 422)
 - [ ] 7.2 Update `docs/data-model.md` in the same change:
   - the state of each unread place (open, entered, dismissed), kept by the approval transaction (ADR-0018);

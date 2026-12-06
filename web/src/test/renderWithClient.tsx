@@ -6,5 +6,6 @@ import { createQueryClient } from '../api/queryClient';
 // Renders with a new QueryClient, so the cache of one test never leaks into the next.
 export function renderWithClient(ui: ReactElement) {
   const client = createQueryClient();
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  const result = render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return { ...result, client };
 }

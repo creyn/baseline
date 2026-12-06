@@ -13,7 +13,7 @@ import { mock } from './mockApi';
 import { nextRowVersion } from './rowVersion';
 
 const { docId, verId } = reviewResponse;
-const base = `/documents/${docId}/versions/${verId}`;
+const base = `/api/documents/${docId}/versions/${verId}`;
 const validApproval = ApproveRequest.parse(approveExample);
 const otherId = '019ab3c4-0000-7000-8000-000000000999';
 
@@ -55,7 +55,7 @@ describe('GET review', () => {
   });
 
   it('answers 400 for a path id that is not a UUIDv7', async () => {
-    const response = await getReview(`/documents/nope/versions/${verId}/review`);
+    const response = await getReview(`/api/documents/nope/versions/${verId}/review`);
     expect(response.status).toBe(400);
     expect(response.headers.get('Content-Type')).toBe('application/problem+json');
     expect(await response.json()).toMatchObject({ type: '/problems/invalid-request' });
@@ -63,11 +63,11 @@ describe('GET review', () => {
 
   it('answers 401 without a session, before every other check', async () => {
     mock.signOut();
-    expect((await getReview(`/documents/nope/versions/x/review`)).status).toBe(401);
+    expect((await getReview(`/api/documents/nope/versions/x/review`)).status).toBe(401);
   });
 
   it('answers 404 for a version that does not exist (or is another user’s)', async () => {
-    const response = await getReview(`/documents/${otherId}/versions/${verId}/review`);
+    const response = await getReview(`/api/documents/${otherId}/versions/${verId}/review`);
     expect(response.status).toBe(404);
   });
 
@@ -129,14 +129,14 @@ describe('POST approve: the order of checks', () => {
       expect(await response.json()).toMatchObject({ type: '/problems/invalid-request' });
     }
     const badPath = await approve(validApproval, {
-      url: `/documents/${docId}/versions/123/approve`,
+      url: `/api/documents/${docId}/versions/123/approve`,
     });
     expect(badPath.status).toBe(400);
   });
 
   it('then 404 for a version that does not exist', async () => {
     const response = await approve(validApproval, {
-      url: `/documents/${otherId}/versions/${verId}/approve`,
+      url: `/api/documents/${otherId}/versions/${verId}/approve`,
     });
     expect(response.status).toBe(404);
   });
@@ -308,5 +308,62 @@ describe('POST approve: the 422 codes', () => {
       'duplicate /dismissed/0',
       'duplicate /mappings/1',
     ]);
+  });
+});
+
+describe('POST approve: more rules', () => {
+  const [first, second] = reviewResponse.results;
+  const body = (extra: object) => ({ ...validApproval, ...extra });
+
+  it('duplicate: a result rejected twice', async () => {
+    const response = await approve(body({ rejected: [first?.id, first?.id] }));
+    expect(await errorCodes(response)).toEqual(['duplicate /rejected/1']);
+  });
+
+  it('invalidValue: an empty unit, and a range with a limit that is not a number', async () => {
+    const range = { text: 'x', low: 'abc', high: null, kind: 'gt' };
+    const response = await approve(
+      body({
+        corrections: [...validApproval.corrections, { resultId: second?.id, unit: ' ', range }],
+      }),
+    );
+    expect(await errorCodes(response)).toEqual([
+      'invalidValue /corrections/1/unit',
+      'invalidValue /corrections/1/range',
+    ]);
+  });
+
+  it('accepts a negative value', async () => {
+    const corrections = [...validApproval.corrections, { resultId: second?.id, value: '-0,5' }];
+    expect((await approve(body({ corrections }))).status).toBe(200);
+  });
+});
+
+describe('POST approve: the pointers of a 400', () => {
+  async function pointers(request: unknown) {
+    const response = await approve(request);
+    expect(response.status).toBe(400);
+    const problem = (await response.json()) as { errors: { pointer: string }[] };
+    return problem.errors.map((e) => e.pointer);
+  }
+
+  it('points at "" for a body that is not an object', async () => {
+    expect(await pointers(null)).toEqual(['']);
+  });
+
+  it('points at an unknown field, and at a missing one', async () => {
+    expect(await pointers({ ...validApproval, extra: 1 })).toEqual(['/extra']);
+    expect(await pointers({ ...validApproval, rowVersion: undefined })).toEqual(['/rowVersion']);
+  });
+
+  it('points into an array for a nested error', async () => {
+    expect(await pointers({ ...validApproval, rejected: ['not-an-id'] })).toEqual(['/rejected/0']);
+  });
+});
+
+describe('the mock API', () => {
+  it('fail with times 0 fails no call', async () => {
+    mock.fail('serverError', { times: 0 });
+    expect((await getReview()).status).toBe(200);
   });
 });

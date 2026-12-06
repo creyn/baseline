@@ -1,17 +1,20 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
+import { act, fireEvent, screen } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { REVIEW_MAX_RETRIES, RETRY_DELAY_MS } from '../api/retry';
+import { MAX_RETRY_AFTER_MS, REVIEW_MAX_RETRIES, RETRY_DELAY_MS } from '../api/retry';
 import type { VersionStatus } from '../api/schemas';
 import { reviewResponse } from '../fixtures/reviewResponse';
 import { t, type TextKey } from '../i18n';
 import { mock } from '../mocks/mockApi';
+import { server } from '../mocks/server';
 import { renderWithClient } from '../test/renderWithClient';
 import { ReviewScreen } from './ReviewScreen';
 
 const { docId, verId } = reviewResponse;
 
 function renderScreen() {
-  renderWithClient(<ReviewScreen docId={docId} verId={verId} />);
+  return renderWithClient(<ReviewScreen docId={docId} verId={verId} />);
 }
 
 const retryButton = () => screen.findByRole('button', { name: t('error.retry') });
@@ -42,36 +45,37 @@ describe('ReviewScreen: loading and success', () => {
 });
 
 describe('ReviewScreen: errors that are not retried by themselves', () => {
-  async function expectError(text: TextKey) {
+  async function expectError(text: TextKey, withRetry: boolean) {
     expect(await screen.findByRole('alert')).toHaveTextContent(t(text));
-    expect(await retryButton()).toBeInTheDocument();
+    const retry = screen.queryByRole('button', { name: t('error.retry') });
+    if (withRetry) expect(retry).toBeInTheDocument();
+    else expect(retry).not.toBeInTheDocument();
     // One call only: the retry rule does not apply to this answer.
     expect(mock.calls.getReview).toBe(1);
   }
 
-  it('401 has its own message', async () => {
+  it('401 has its own message and no retry button', async () => {
     mock.signOut();
     renderScreen();
-    await expectError('error.unauthorized');
+    await expectError('error.unauthorized', false);
   });
 
-  it('404 has its own message', async () => {
+  it('404 has its own message and no retry button', async () => {
     renderWithClient(<ReviewScreen docId="019ab3c4-0000-7000-8000-000000000999" verId={verId} />);
-    await expectError('error.notFound');
+    await expectError('error.notFound', false);
   });
 
   it('a lost connection has its own message', async () => {
     mock.fail('network');
     renderScreen();
-    await expectError('error.network');
+    await expectError('error.network', true);
   });
 
   it('the retry button reads the review again, and the data replaces the error', async () => {
-    mock.signOut();
+    mock.fail('network', { times: 1 });
     renderScreen();
     await retryButton();
 
-    mock.reset();
     fireEvent.click(await retryButton());
     expect(await screen.findByRole('heading', { name: t('review.title') })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -178,5 +182,65 @@ describe('ReviewScreen: a 409 on the read', () => {
     fireEvent.click(retry);
     expect(await screen.findByRole('heading', { name: t('review.title') })).toBeInTheDocument();
     expect(mock.calls.getReview).toBe(2);
+  });
+});
+
+describe('ReviewScreen: more cases', () => {
+  it('a Retry-After above the cap is not waited for: the message shows at once', async () => {
+    mock.fail('unavailable', { retryAfterSeconds: MAX_RETRY_AFTER_MS / 1000 + 1 });
+    renderScreen();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('error.unavailable'));
+    expect(await retryButton()).toBeInTheDocument();
+    expect(mock.calls.getReview).toBe(1);
+  });
+
+  it('offline gives the network error, not endless loading', async () => {
+    onlineManager.setOnline(false);
+    try {
+      mock.fail('network');
+      renderScreen();
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('error.network'));
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('a 409 PendingReview on the read is a message with a retry button, not a reload', async () => {
+    server.use(
+      http.get('/api/documents/:docId/versions/:verId/review', () =>
+        HttpResponse.json(
+          {
+            type: '/problems/version-changed',
+            title: 'The version changed',
+            status: 409,
+            versionStatus: 'PendingReview',
+            rowVersion: reviewResponse.rowVersion,
+          },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    renderScreen();
+    expect(await screen.findByText(t('conflict.pendingReview'))).toBeInTheDocument();
+    expect(await retryButton()).toBeInTheDocument();
+    expect(screen.queryAllByRole('rowheader')).toHaveLength(0);
+  });
+
+  it('keeps the page, with the error next to it, when a later read fails', async () => {
+    const { client } = renderScreen();
+    await screen.findByRole('heading', { name: t('review.title') });
+
+    // Reject a row, so there is a change that must survive.
+    const reject = screen.getByRole('button', {
+      name: `${t('row.reject')}: ${reviewResponse.results[0]?.name}`,
+    });
+    fireEvent.click(reject);
+
+    mock.signOut();
+    await act(() => client.refetchQueries());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('error.unauthorized'));
+    expect(screen.getAllByRole('rowheader')).toHaveLength(reviewResponse.results.length);
+    expect(screen.getByRole('button', { name: `${t('row.reject')}: ${reviewResponse.results[0]?.name}` })).toHaveAttribute('aria-pressed', 'true');
   });
 });

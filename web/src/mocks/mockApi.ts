@@ -85,18 +85,16 @@ export const mock = {
   },
   /**
    * The next `times` calls (default: all) fail with a 500, a 503 or a lost connection.
+   * `times: 0` fails none.
    * `retryAfterSeconds` is sent as `Retry-After` on a 503.
    */
   fail(kind: ForcedFailure, options: { times?: number; retryAfterSeconds?: number } = {}) {
-    state.failure = {
+    const times = options.times ?? Infinity;
+    state.failure = times <= 0 ? null : {
       kind,
-      remaining: options.times ?? Infinity,
+      remaining: times,
       retryAfterSeconds: options.retryAfterSeconds,
     };
-  },
-  /** Stops a failure set by `fail`. */
-  recover() {
-    state.failure = null;
   },
 
   // Used by the handlers only.

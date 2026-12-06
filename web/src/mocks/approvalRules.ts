@@ -1,18 +1,9 @@
+import { isValidRange, isValidUnit, isValidValue } from '../api/value';
 import type { ApprovalErrorCode, ApproveRequest, ReviewResponse } from '../api/schemas';
 
 export interface ApprovalError {
   pointer: string;
   code: ApprovalErrorCode;
-}
-
-// A value is a number (decimal comma or dot, optional < or >), or printed words without digits.
-// Digits mixed with other text, like "12,5,3", are refused. The form of a later pull request
-// has its own copy of this rule; the mock only needs it to answer 422 like the API.
-function isValidValue(text: string): boolean {
-  const value = text.trim();
-  if (value === '') return false;
-  if (!/\d/.test(value)) return true;
-  return /^[<>]?\s*\d+(?:[.,]\d+)?$/.test(value);
 }
 
 const sameKey = (
@@ -37,12 +28,18 @@ export function checkApproval(request: ApproveRequest, review: ReviewResponse): 
     if (correction.value !== undefined && !isValidValue(correction.value)) {
       add(`/corrections/${i}/value`, 'invalidValue');
     }
+    if (correction.unit !== undefined && !isValidUnit(correction.unit)) {
+      add(`/corrections/${i}/unit`, 'invalidValue');
+    }
+    if (correction.range !== undefined && !isValidRange(correction.range)) {
+      add(`/corrections/${i}/range`, 'invalidValue');
+    }
   });
 
   const rejected = new Set<string>();
   request.rejected.forEach((id, i) => {
     if (!resultIds.has(id)) add(`/rejected/${i}`, 'resultUnknown');
-    else if (corrected.has(id)) add(`/rejected/${i}`, 'duplicate');
+    else if (corrected.has(id) || rejected.has(id)) add(`/rejected/${i}`, 'duplicate');
     rejected.add(id);
   });
 
@@ -52,6 +49,8 @@ export function checkApproval(request: ApproveRequest, review: ReviewResponse): 
     else if (entered.has(result.unreadOrdinal)) add(`/entered/${i}`, 'duplicate');
     entered.add(result.unreadOrdinal);
     if (!isValidValue(result.value)) add(`/entered/${i}/value`, 'invalidValue');
+    if (!isValidUnit(result.unit)) add(`/entered/${i}/unit`, 'invalidValue');
+    if (!isValidRange(result.range)) add(`/entered/${i}/range`, 'invalidValue');
   });
 
   const dismissed = new Set<number>();

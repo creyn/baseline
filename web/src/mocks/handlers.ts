@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw';
+import type { z } from 'zod';
 import {
   ApproveRequest,
   Uuidv7,
@@ -12,7 +13,7 @@ import {
 import { checkApproval } from './approvalRules';
 import { mock } from './mockApi';
 
-// The handlers answer like the API in contracts/api.v1.openapi.json, with the same codes and the
+// The handlers answer like the API (under /api) in contracts/api.v1.openapi.json, with the same codes and the
 // same order of checks (design.md): 401, 400 antiforgery token, 400 invalid request, 404, 409, 422.
 // A handler is a function that gets a request and returns a response. MSW picks the first handler
 // whose method and path match the request, and the UI never knows it is not the real API.
@@ -77,6 +78,13 @@ async function begin(call: 'getReview' | 'approve'): Promise<Response | null> {
   }
 }
 
+// JSON Pointers of a zod issue: the path of the field, "" for the whole body, and for an unknown
+// field the pointer of the field itself.
+function pointersOf(issue: z.core.$ZodIssue): string[] {
+  const base = issue.path.map((part) => `/${String(part)}`).join('');
+  return issue.code === 'unrecognized_keys' ? issue.keys.map((key) => `${base}/${key}`) : [base];
+}
+
 // Path parameters are text. A path id that is not a UUIDv7 is a malformed request (400).
 function pathProblem(docId: string, verId: string): Response | null {
   const bad = [
@@ -91,7 +99,7 @@ const isThisVersion = (docId: string, verId: string) =>
 
 export const handlers = [
   // getReview
-  http.get('/documents/:docId/versions/:verId/review', async ({ params }) => {
+  http.get('/api/documents/:docId/versions/:verId/review', async ({ params }) => {
     const forced = await begin('getReview');
     if (forced) return forced;
 
@@ -110,7 +118,7 @@ export const handlers = [
   }),
 
   // approveVersion
-  http.post('/documents/:docId/versions/:verId/approve', async ({ params, request }) => {
+  http.post('/api/documents/:docId/versions/:verId/approve', async ({ params, request }) => {
     const forced = await begin('approve');
     if (forced) return forced;
 
@@ -132,9 +140,7 @@ export const handlers = [
     if (bad) return bad;
     const body = ApproveRequest.safeParse(await request.json().catch(() => null));
     if (!body.success) {
-      return invalidRequest(
-        body.error.issues.map((issue) => ({ pointer: '/' + issue.path.join('/') })),
-      );
+      return invalidRequest(body.error.issues.flatMap(pointersOf).map((pointer) => ({ pointer })));
     }
 
     if (!isThisVersion(docId, verId)) return notFound();

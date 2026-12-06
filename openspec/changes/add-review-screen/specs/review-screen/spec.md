@@ -129,7 +129,7 @@ On a 409, from the review call or from the approval, the screen SHALL read `vers
 
 | `versionStatus` | The screen |
 |---|---|
-| `PendingReview` | Reloads the review with the new `rowVersion`, keeps the form for the results that still exist, and shows a message that the version changed. |
+| `PendingReview` | On an approval: reloads the review with the new `rowVersion`, keeps the form for the results that still exist, and shows a message that the version changed. On the read: a message that the version changed, with a retry button (the read never answers this in the contract). |
 | `Approved` | Shows the approved state. On an approval (also a retry) it counts as done, without an error. |
 | `Uploaded` | Says the document is still being processed, offers no approval, and offers a retry of the read. |
 | `Blocked`, `Failed` | Says there is nothing to review here, offers no approval, and offers the way back to the document. |

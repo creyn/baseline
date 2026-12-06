@@ -1,10 +1,10 @@
-import type { ApiError, ApiErrorKind } from '../api/client';
+import { failureOf, type ApiErrorKind } from '../api/client';
 import { t, type TextKey } from '../i18n';
 import { ReviewConflict } from './ReviewConflict';
 
 // One message of its own for each way the call can fail. A `Record` over the kinds makes
-// TypeScript fail the build when a new kind has no message.
-const MESSAGE: Record<ApiErrorKind, TextKey> = {
+// TypeScript fail the build when a new kind has no message. A 409 has its own component.
+const MESSAGE: Record<Exclude<ApiErrorKind, 'conflict'>, TextKey> = {
   badRequest: 'error.badRequest',
   unauthorized: 'error.unauthorized',
   notFound: 'error.notFound',
@@ -12,23 +12,30 @@ const MESSAGE: Record<ApiErrorKind, TextKey> = {
   unavailable: 'error.unavailable',
   network: 'error.network',
   unexpected: 'error.unexpected',
-  // A 409 with a readable body goes to ReviewConflict; one without is "unexpected".
-  conflict: 'error.unexpected',
 };
 
+// A new read would give the same answer, so these offer no retry button.
+const NO_RETRY: ApiErrorKind[] = ['unauthorized', 'notFound'];
+
 interface ReviewErrorProps {
-  error: ApiError;
+  /** Whatever the query failed with. Anything that is not an ApiError shows as "unexpected". */
+  error: unknown;
   onRetry: () => void;
 }
 
 export function ReviewError({ error, onRetry }: ReviewErrorProps) {
-  if (error.conflict) return <ReviewConflict conflict={error.conflict} onRetry={onRetry} />;
+  const failure = failureOf(error);
+  if (failure.kind === 'conflict') {
+    return <ReviewConflict conflict={failure.conflict} onRetry={onRetry} />;
+  }
   return (
     <div role="alert">
-      <p>{t(MESSAGE[error.kind])}</p>
-      <button type="button" onClick={onRetry}>
-        {t('error.retry')}
-      </button>
+      <p>{t(MESSAGE[failure.kind])}</p>
+      {!NO_RETRY.includes(failure.kind) && (
+        <button type="button" onClick={onRetry}>
+          {t('error.retry')}
+        </button>
+      )}
     </div>
   );
 }
