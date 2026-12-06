@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { UnreadPlace } from '../api/types';
+import type { UnreadPlace } from '../api/schemas';
 import { t } from '../i18n';
 
 interface UnreadListProps {

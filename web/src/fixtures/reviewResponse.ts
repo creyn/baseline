@@ -1,7 +1,7 @@
 import example from '../../../contracts/examples/api.v1.review-response.json';
-import type { ReviewResponse } from '../api/types';
+import { ReviewResponse } from '../api/schemas';
 
-// Task 2.4 (zod parse of the examples) replaces this cast.
-// Static data until the mock API replaces it. It is the contract's own example, so the screen
-// shows exactly what the contract promises. The JSON widens its literals to string, hence the cast.
-export const reviewResponse = example as unknown as ReviewResponse;
+// The contract's own example, parsed with the schema. It feeds the component tests and the mock
+// API, so they show exactly what the contract promises. A parse error here means the example and
+// the schema have drifted apart.
+export const reviewResponse = ReviewResponse.parse(example);

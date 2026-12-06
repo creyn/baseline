@@ -14,6 +14,8 @@ Decisions: [ADR-0006](../../../docs/adr/0006-document-lifecycle-and-review.md) (
 
 ### The contract
 
+- **The API lives under `/api`** (`servers` in the contract; the paths below stay as they are). The UI's paths, such as `/documents/{docId}/versions/{verId}/review`, are on the same domain, so without the prefix a reload of the page would get JSON.
+
 | Call | Answer |
 |---|---|
 | `GET /documents/{docId}/versions/{verId}/review` | 200 `ReviewResponse`; 400 a path id is not a UUIDv7; 409 when the version is not `PendingReview` |
@@ -54,10 +56,10 @@ Both: 401 without a session, 404 for a missing version or one that is not the us
   | `mappingUnknown` | a mapping's key matches no accepted or entered result of this version | `/mappings/{i}` |
   | `collectedAtMissing` | an accepted result has no `collectedAt` and no correction gives one | `/corrections` |
   | `invalidValue` | a value, unit or range text is not valid (empty, or other text mixed into digits) | `/corrections/{i}/value`, `/entered/{i}/value` (or `unit`, `range`) |
-  | `duplicate` | the same place is entered twice, or both entered and dismissed; a result id is in `corrections` twice, or both corrected and rejected; a mapping key repeats | the second occurrence: `/entered/{i}`, `/dismissed/{i}`, `/corrections/{i}`, `/rejected/{i}` or `/mappings/{i}` |
+  | `duplicate` | the same place is entered twice, or both entered and dismissed; a result id is in `corrections` or in `rejected` twice, or both corrected and rejected; a mapping key repeats | the second occurrence: `/entered/{i}`, `/dismissed/{i}`, `/corrections/{i}`, `/rejected/{i}` or `/mappings/{i}` |
 
   `i` is the index in the array. A request can have several errors; the API lists all it finds.
-- **Retry (one rule, starting values).** `Retry-After` is declared on 503. The UI retries the GET after a 500 or 503 at most 2 times (3 tries in all). It retries the approval once, automatically, after a 500 or 503. Both honour `Retry-After` when it is given. Then a message with a retry button appears. Approval is idempotent through `rowVersion`: a retry after a 500, a 503 or a lost response either writes once or gets 409 `Approved`.
+- **Retry (one rule, starting values).** `Retry-After` is declared on 503. The UI retries the GET after a 500 or 503 at most 2 times (3 tries in all). It retries the approval once, automatically, after a 500 or 503. Both honour `Retry-After` when it is given, up to 30 seconds (`MAX_RETRY_AFTER_MS`, a starting value). Then a message with a retry button appears; after a longer `Retry-After` it appears at once, without waiting. Approval is idempotent through `rowVersion`: a retry after a 500, a 503 or a lost response either writes once or gets 409 `Approved`.
 - **The mock** follows the same table of codes and the same order of checks.
 - **The cookie** is declared as a security scheme with a placeholder name. The sign-in change names it.
 - **YAML or JSON.** The file is JSON, because the contracts test needs only `jsonschema` and PyYAML is not in `contracts/requirements.txt`. Moving to YAML is a later, mechanical change.
@@ -108,3 +110,4 @@ The diagram is not changed. These are the differences the contract settles, to b
 - Whether `GET …/review` should return 409 or 200 for a version that is already `Approved`. The contract returns 409 with `versionStatus`, so the UI has one path for "not waiting for review".
 - A user without current consent ([ADR-0010](../../../docs/adr/0010-identity-users-and-consent.md), point 8): what the API answers to both calls, and what the UI shows. For the sign-in change.
 - Whether `mappings` stays in the approval request until the dictionary exists. It is required and may be empty.
+- Titres such as `1:160` (a value that is neither a number nor a printed word). The shared value rule (`web/src/api/value.ts`) refuses digits mixed with other text, so it refuses them. Not decided.
