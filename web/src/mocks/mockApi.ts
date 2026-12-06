@@ -1,4 +1,4 @@
-import type { ReviewResponse, VersionStatus } from '../api/schemas';
+import type { ApproveRequest, ReviewResponse, VersionStatus } from '../api/schemas';
 import { reviewResponse } from '../fixtures/reviewResponse';
 import { nextRowVersion } from './rowVersion';
 
@@ -15,6 +15,13 @@ interface Failure {
   retryAfterSeconds?: number;
 }
 
+/** What an approval request carried, kept so a test can check it. */
+export interface RecordedApproval {
+  body: ApproveRequest;
+  antiforgeryToken: string | null;
+  credentials: RequestCredentials;
+}
+
 interface State {
   review: ReviewResponse;
   versionStatus: VersionStatus;
@@ -23,6 +30,7 @@ interface State {
   delayMs: number;
   failure: Failure | null;
   calls: { getReview: number; approve: number };
+  approvals: RecordedApproval[];
 }
 
 function initialState(): State {
@@ -34,6 +42,7 @@ function initialState(): State {
     delayMs: 0,
     failure: null,
     calls: { getReview: 0, approve: 0 },
+    approvals: [],
   };
 }
 
@@ -63,6 +72,10 @@ export const mock = {
   },
   get calls() {
     return { ...state.calls };
+  },
+  /** The well-formed approval requests received so far, in order. */
+  get approvals() {
+    return [...state.approvals];
   },
 
   // What a test or a developer changes.
@@ -100,6 +113,9 @@ export const mock = {
   // Used by the handlers only.
   countCall(call: 'getReview' | 'approve') {
     state.calls[call] += 1;
+  },
+  recordApproval(approval: RecordedApproval) {
+    state.approvals.push(approval);
   },
   /** The failure to act out for this call, or null. Counts it. */
   takeFailure(): Failure | null {

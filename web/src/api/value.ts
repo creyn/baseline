@@ -1,7 +1,7 @@
 import type { Range } from './schemas';
 
 // The rule for a value, a unit and a range typed by the user. One copy: the mock API uses it
-// now to answer 422 `invalidValue`, and the correction form uses it later, so both agree.
+// to answer 422 `invalidValue`, and the correction form (form/reviewForm.ts) uses it, so both agree.
 // Text travels as typed: nothing here converts a decimal comma to a dot (ADR-0011).
 
 const NUMBER = /^-?\d+(?:[.,]\d+)?$/;

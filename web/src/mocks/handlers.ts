@@ -146,6 +146,12 @@ export const handlers = [
       return invalidRequest(body.error.issues.flatMap(pointersOf).map((pointer) => ({ pointer })));
     }
 
+    mock.recordApproval({
+      body: body.data,
+      antiforgeryToken: request.headers.get('X-Antiforgery-Token'),
+      credentials: request.credentials,
+    });
+
     if (!isThisVersion(docId, verId)) return notFound();
 
     // A version that is not waiting for review, or one that changed since the user saw it.

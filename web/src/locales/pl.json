@@ -13,6 +13,7 @@
     "serverError": "Wystąpił błąd serwera. Spróbuj ponownie.",
     "unavailable": "Usługa jest chwilowo niedostępna. Spróbuj ponownie za chwilę.",
     "network": "Brak połączenia z serwerem. Sprawdź sieć i spróbuj ponownie.",
+    "antiforgery": "Strona jest nieaktualna: token zabezpieczający został odrzucony. Wczytaj stronę ponownie.",
     "unexpected": "Nie udało się wczytać wyników. Spróbuj ponownie."
   },
   "conflict": {
@@ -27,7 +28,7 @@
     "loading": "Wczytywanie wyników…",
     "title": "Przegląd wyników",
     "unread": "Miejsca, których nie udało się odczytać",
-    "unreadHelp": "Tych wyników nie udało się odczytać z dokumentu.",
+    "unreadHelp": "Tych wyników nie udało się odczytać z dokumentu. Wpisz wynik ręcznie albo pomiń to miejsce.",
     "unreadNone": "Brak nieodczytanych miejsc."
   },
   "counts": {
@@ -43,6 +44,7 @@
     "flag": "Flaga z wydruku",
     "computedFlag": "Flaga obliczona",
     "source": "Miejsce na stronie",
+    "collectedAt": "Data pobrania",
     "decision": "Decyzja"
   },
   "row": {
@@ -62,5 +64,52 @@
     "H": "Wysoka (H)",
     "L": "Niska (L)",
     "none": "Brak"
+  },
+  "field": {
+    "name": "Nazwa",
+    "value": "Wartość",
+    "unit": "Jednostka",
+    "rangeText": "Zakres jak na wydruku",
+    "rangeLow": "Dolna granica zakresu",
+    "rangeHigh": "Górna granica zakresu",
+    "collectedAt": "Data pobrania"
+  },
+  "form": {
+    "invalidName": "Podaj nazwę.",
+    "invalidValue": "Podaj liczbę (przecinek lub kropka), liczbę z < lub > albo opis słowny.",
+    "invalidUnit": "Jednostka nie może być pusta. Usuń ją całkiem, jeśli jej nie ma.",
+    "invalidRange": "Granice zakresu muszą być liczbami, a opis nie może być pusty.",
+    "invalidDate": "Podaj datę jako RRRR-MM-DD albo RRRR-MM-DD GG:MM.",
+    "dateNeeded": "Podaj datę pobrania albo odrzuć wiersz."
+  },
+  "place": {
+    "open": "Do rozstrzygnięcia",
+    "entered": "Wpisany ręcznie",
+    "dismissed": "Pominięte",
+    "enter": "Wpisz ręcznie",
+    "dismiss": "Pomiń",
+    "reopen": "Cofnij",
+    "openCount": "Nierozstrzygnięte miejsca: {count}. Wpisz wynik albo pomiń miejsce."
+  },
+  "approve": {
+    "button": "Zatwierdź",
+    "pending": "Zatwierdzanie…",
+    "done": "Wersja jest zatwierdzona.",
+    "nothing": "Nie ma czego zatwierdzić: wszystkie wiersze są odrzucone, a nic nie wpisano.",
+    "remove": "Usuń dokument",
+    "reprocess": "Przetwórz ponownie",
+    "changed": "Wersja zmieniła się w międzyczasie. Wczytano ją ponownie, a Twoje zmiany zachowano tam, gdzie wyniki nadal istnieją. Sprawdź je i zatwierdź ponownie.",
+    "failed": "Nie udało się potwierdzić zatwierdzenia. Spróbuj ponownie: powtórzenie niczego nie zapisze dwa razy.",
+    "rejected": "Serwer odrzucił zatwierdzenie. Popraw to, co poniżej.",
+    "codes": {
+      "noAcceptedResult": "Przyjmij co najmniej jeden wynik albo wpisz wynik ręcznie.",
+      "unreadOpen": "Wpisz albo pomiń każde nieodczytane miejsce.",
+      "unreadUnknown": "Nieodczytane miejsce nie należy do tej wersji.",
+      "resultUnknown": "Wynik nie należy do tej wersji.",
+      "mappingUnknown": "Przypisanie nie pasuje do żadnego wyniku.",
+      "collectedAtMissing": "Przyjęty wynik nie ma daty pobrania.",
+      "invalidValue": "Ta wartość jest nieprawidłowa.",
+      "duplicate": "Ta sama pozycja została wysłana dwa razy."
+    }
   }
 }

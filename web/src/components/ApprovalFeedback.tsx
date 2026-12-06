@@ -1,0 +1,69 @@
+import { failureOf, type ApiError, type ApiErrorKind } from '../api/client';
+import { t, type TextKey } from '../i18n';
+import { CONFLICT_MESSAGE } from './ReviewConflict';
+
+// The message of each failure that is not a 409 or a 422, and whether a retry can help.
+// A `Record` over the kinds makes TypeScript fail the build when a new kind has no message.
+const FAILURE: Record<
+  Exclude<ApiErrorKind, 'conflict' | 'rejected'>,
+  { text: TextKey; retry: boolean }
+> = {
+  serverError: { text: 'approve.failed', retry: true },
+  unavailable: { text: 'error.unavailable', retry: true },
+  network: { text: 'approve.failed', retry: true },
+  unexpected: { text: 'approve.failed', retry: true },
+  antiforgery: { text: 'error.antiforgery', retry: false },
+  badRequest: { text: 'approve.failed', retry: false },
+  unauthorized: { text: 'error.unauthorized', retry: false },
+  notFound: { text: 'error.notFound', retry: false },
+};
+
+interface ApprovalFeedbackProps {
+  /** The error of the last approval, or null. An approval that ended `Approved` shows no error. */
+  error: ApiError | null;
+  /** Sends the same approval again. The same `rowVersion` makes that safe. */
+  onRetry: () => void;
+}
+
+// What the screen says after an approval that did not succeed.
+export function ApprovalFeedback({ error, onRetry }: ApprovalFeedbackProps) {
+  if (error === null) return null;
+  const failure = failureOf(error);
+
+  switch (failure.kind) {
+    case 'conflict':
+      // The review is read again, and the form keeps what the user changed.
+      return (
+        <p role="status">
+          {failure.conflict.versionStatus === 'PendingReview'
+            ? t('approve.changed')
+            : t(CONFLICT_MESSAGE[failure.conflict.versionStatus])}
+        </p>
+      );
+    case 'rejected':
+      // The fields the server named show their own message too (next to the field).
+      return (
+        <div role="alert">
+          <p>{t('approve.rejected')}</p>
+          <ul>
+            {failure.problem.errors.map(({ pointer, code }) => (
+              <li key={pointer + code}>{t(`approve.codes.${code}`)}</li>
+            ))}
+          </ul>
+        </div>
+      );
+    default: {
+      const { text, retry } = FAILURE[failure.kind];
+      return (
+        <div role="alert">
+          <p>{t(text)}</p>
+          {retry && (
+            <button type="button" onClick={onRetry}>
+              {t('error.retry')}
+            </button>
+          )}
+        </div>
+      );
+    }
+  }
+}

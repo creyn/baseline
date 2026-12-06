@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import type { ReviewResponse, ReviewResult } from '../api/schemas';
 import { reviewResponse } from '../fixtures/reviewResponse';
 import { t } from '../i18n';
+import { renderWithClient } from '../test/renderWithClient';
 import { ReviewPage } from './ReviewPage';
 
 const [differing, same, lowConfidence] = reviewResponse.results as [
@@ -10,7 +11,7 @@ const [differing, same, lowConfidence] = reviewResponse.results as [
   ReviewResult,
 ];
 
-function rowOf(result: ReviewResult): HTMLElement {
+function rowOf(result: { name: string }): HTMLElement {
   const header = screen
     .getAllByRole('rowheader')
     .find((h) => h.textContent?.startsWith(result.name));
@@ -20,7 +21,12 @@ function rowOf(result: ReviewResult): HTMLElement {
 }
 
 function renderPage(review: ReviewResponse = reviewResponse) {
-  render(<ReviewPage review={review} />);
+  renderWithClient(<ReviewPage review={review} />);
+}
+
+// The input of one field of a result, found by its label.
+function fieldOf(result: { name: string }, field: string): HTMLElement {
+  return within(rowOf(result)).getByRole('textbox', { name: `${field}: ${result.name}` });
 }
 
 function counts() {
@@ -33,13 +39,14 @@ function counts() {
 describe('ReviewPage', () => {
   it('shows a row for each result with its fields', () => {
     renderPage();
-    expect(screen.getAllByRole('columnheader')).toHaveLength(8);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(9);
     expect(screen.getAllByRole('rowheader')).toHaveLength(reviewResponse.results.length);
 
     const row = within(rowOf(same));
-    expect(row.getByRole('cell', { name: same.value })).toBeInTheDocument();
-    expect(row.getByRole('cell', { name: same.unit ?? '' })).toBeInTheDocument();
-    expect(row.getByRole('cell', { name: same.range.text ?? '' })).toBeInTheDocument();
+    expect(fieldOf(same, t('field.value'))).toHaveValue(same.value);
+    expect(fieldOf(same, t('field.unit'))).toHaveValue(same.unit);
+    expect(fieldOf(same, t('field.rangeText'))).toHaveValue(same.range.text);
+    expect(fieldOf(same, t('field.collectedAt'))).toHaveValue('2026-04-10 07:25');
     expect(row.getByRole('cell', { name: t('flag.L') })).toBeInTheDocument();
     expect(row.getByText(t('row.page', { page: same.page }))).toBeInTheDocument();
     expect(row.getByText(String(same.bbox.y))).toBeInTheDocument();
@@ -54,9 +61,10 @@ describe('ReviewPage', () => {
       computedFlag: null,
     };
     renderPage({ ...reviewResponse, results: [bare] });
+    // The unit is an empty field. The cells of the printed and the computed flag are empty.
+    expect(fieldOf(bare, t('field.unit'))).toHaveValue('');
     const cells = within(rowOf(bare)).getAllByRole('cell');
     // value, unit, range, printed flag, computed flag
-    expect(cells[1]).toBeEmptyDOMElement();
     expect(cells[3]).toBeEmptyDOMElement();
     expect(cells[4]).toBeEmptyDOMElement();
     expect(screen.queryByText(/null/i)).not.toBeInTheDocument();

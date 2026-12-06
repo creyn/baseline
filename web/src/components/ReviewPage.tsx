@@ -1,38 +1,125 @@
-import { useId, useState } from 'react';
-import type { ReviewResponse } from '../api/schemas';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useId, useMemo } from 'react';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
+import { conflictStatusOf, failureOf } from '../api/client';
+import type { ApproveRequest, ReviewResponse } from '../api/schemas';
+import { useApprove } from '../api/useApprove';
+import { buildApproveRequest, serverFieldErrors } from '../form/approveRequest';
+import { formDefaults, formSchemaOf, summarize, type FormValues } from '../form/reviewForm';
 import { t } from '../i18n';
-import type { Decision } from './decision';
+import { ApprovalFeedback } from './ApprovalFeedback';
 import { ResultsTable } from './ResultsTable';
 import { UnreadList } from './UnreadList';
 
 interface ReviewPageProps {
   review: ReviewResponse;
+  /** A later read found the version in a status that cannot be approved (a 409). */
+  readClosed?: boolean;
 }
 
-// The page of one version. The decision of each row lives here, keyed by result id.
-// Every row starts accepted (review-screen spec).
-export function ReviewPage({ review }: ReviewPageProps) {
+// The page of one version: the correction form and the approval.
+export function ReviewPage({ review, readClosed = false }: ReviewPageProps) {
   const headingId = useId();
-  const [decisions, setDecisions] = useState<Record<string, Decision>>(() =>
-    Object.fromEntries(review.results.map((r) => [r.id, 'accepted' as const])),
-  );
+  const approve = useApprove(review.docId, review.verId);
 
-  function decide(id: string, decision: Decision) {
-    setDecisions((current) => ({ ...current, [id]: decision }));
+  // `useForm` holds the state of the form: the values, the errors and which fields the user
+  // changed. The zod schema is the resolver: it checks the whole form and gives each error to its
+  // field. `onChange` checks a field while the user types in it.
+  const schema = useMemo(() => formSchemaOf(review), [review]);
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    mode: 'onChange',
+    // `values` follows the review: when the review is read again (a 409), the form takes its new
+    // values, but `keepDirtyValues` leaves every field the user changed as they typed it.
+    values: useMemo(() => formDefaults(review), [review]),
+    resetOptions: { keepDirtyValues: true },
+  });
+  // `useWatch` gives the values as they are now and renders the page when they change.
+  const values = useWatch({ control: form.control }) as FormValues;
+  const summary = summarize(review, values);
+  // The same schema as the resolver, run on the current values: the button must follow every
+  // keystroke at once, while `formState.isValid` is settled by an asynchronous check.
+  const fieldsValid = schema.safeParse(values).success;
+
+  const approvedBefore = conflictStatusOf(approve.error) === 'Approved';
+  if (approve.isSuccess || approvedBefore) {
+    return (
+      <section aria-labelledby={headingId}>
+        <h2 id={headingId}>{t('review.title')}</h2>
+        <p role="status">{t('approve.done')}</p>
+      </section>
+    );
   }
 
-  const rejected = review.results.filter((r) => decisions[r.id] === 'rejected').length;
-  const accepted = review.results.length - rejected;
+  // Nothing is approved while the version cannot take it: another status on a later read or on
+  // the approval itself (`PendingReview` is reloaded, so the user can approve again).
+  const approveStatus = conflictStatusOf(approve.error);
+  const closed = readClosed || (approveStatus !== undefined && approveStatus !== 'PendingReview');
+  const nothingToApprove = summary.accepted + summary.entered === 0;
+  const canApprove = fieldsValid && !nothingToApprove && summary.open === 0 && !closed;
+
+  // `handleSubmit` runs the resolver first and calls us only with valid values. While we wait for
+  // the call, `isSubmitting` is true from the first click on, so a double click sends one request.
+  const submit = form.handleSubmit(async (valid) => {
+    const request = buildApproveRequest(review, valid);
+    try {
+      await approve.mutateAsync(request);
+    } catch (error) {
+      // The screen shows the error from the mutation state. Here only the fields are marked.
+      showServerErrors(error, request);
+    }
+  });
+  const sending = form.formState.isSubmitting;
+
+  // The fields the server found wrong get their message next to them.
+  function showServerErrors(error: unknown, request: ApproveRequest) {
+    const failure = failureOf(error);
+    if (failure.kind !== 'rejected') return;
+    for (const { name, code } of serverFieldErrors(failure.problem, request, review)) {
+      form.setError(name, { type: 'server', message: t(`approve.codes.${code}`) });
+    }
+  }
 
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{t('review.title')}</h2>
       <p>
-        <span data-testid="accepted-count">{t('counts.accepted', { count: accepted })}</span>{' '}
-        <span data-testid="rejected-count">{t('counts.rejected', { count: rejected })}</span>
+        <span data-testid="accepted-count">
+          {t('counts.accepted', { count: summary.accepted })}
+        </span>{' '}
+        <span data-testid="rejected-count">
+          {t('counts.rejected', { count: summary.rejected })}
+        </span>
       </p>
-      <ResultsTable results={review.results} decisions={decisions} onDecide={decide} />
-      <UnreadList places={review.unread} />
+      {/* `FormProvider` lets the rows and the places reach the form without passing it down. */}
+      <FormProvider {...form}>
+        <form onSubmit={submit} noValidate aria-labelledby={headingId}>
+          <ResultsTable results={review.results} />
+          <UnreadList places={review.unread} />
+          {summary.open > 0 && <p>{t('place.openCount', { count: summary.open })}</p>}
+          {nothingToApprove && <NothingToApprove />}
+          <ApprovalFeedback error={approve.error} onRetry={() => void submit()} />
+          <button type="submit" disabled={!canApprove || sending}>
+            {sending ? t('approve.pending') : t('approve.button')}
+          </button>
+        </form>
+      </FormProvider>
     </section>
+  );
+}
+
+// Every row is rejected and nothing is entered (ADR-0006, point 5). Deleting the document and
+// reprocessing it come with the use cases U8 and U9, so the choices are shown but off.
+function NothingToApprove() {
+  return (
+    <div role="status">
+      <p>{t('approve.nothing')}</p>
+      <button type="button" disabled>
+        {t('approve.remove')}
+      </button>
+      <button type="button" disabled>
+        {t('approve.reprocess')}
+      </button>
+    </div>
   );
 }

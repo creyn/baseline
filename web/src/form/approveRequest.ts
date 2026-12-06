@@ -1,0 +1,119 @@
+import type {
+  ApprovalErrorCode,
+  ApproveRequest,
+  Correction,
+  EnteredResult,
+  InvalidApprovalProblem,
+  ReviewResponse,
+  ReviewResult,
+} from '../api/schemas';
+import { instantOf } from './collectedAt';
+import {
+  rangeOf,
+  rowDefaults,
+  type FormValues,
+  type PlaceValues,
+  type RowValues,
+} from './reviewForm';
+
+const nullIfEmpty = (text: string) => (text === '' ? null : text);
+
+// Only the fields the user changed, so an unchanged field is never sent (screen spec). The
+// extracted result is the reference: `rowDefaults` is what the row showed before any change.
+function correctionOf(result: ReviewResult, row: RowValues): Correction | null {
+  const before = rowDefaults(result);
+  const correction: Correction = { resultId: result.id };
+
+  if (row.value !== before.value) correction.value = row.value;
+  if (row.unit !== before.unit) correction.unit = nullIfEmpty(row.unit);
+  if (
+    row.rangeText !== before.rangeText ||
+    row.rangeLow !== before.rangeLow ||
+    row.rangeHigh !== before.rangeHigh
+  ) {
+    correction.range = rangeOf(row);
+  }
+  if (row.collectedAt !== before.collectedAt) Object.assign(correction, instantOf(row.collectedAt));
+
+  return Object.keys(correction).length > 1 ? correction : null;
+}
+
+function enteredOf(ordinal: number, place: PlaceValues): EnteredResult {
+  return {
+    unreadOrdinal: ordinal,
+    name: place.name,
+    value: place.value,
+    unit: nullIfEmpty(place.unit),
+    range: rangeOf(place),
+    ...instantOf(place.collectedAt),
+  };
+}
+
+// The body of the approval, as in the contract: the `rowVersion` the review showed, the changes
+// of accepted rows, the rejected ids, the results typed at unread places, and the dismissed
+// places. The form is valid when this runs (react-hook-form checks it first).
+// `review` is the list of what exists; stale keys in the form are ignored.
+export function buildApproveRequest(review: ReviewResponse, values: FormValues): ApproveRequest {
+  const rejected = review.results.filter((r) => values.rows[r.id]?.decision === 'rejected');
+  const accepted = review.results.filter((r) => !rejected.includes(r));
+  const places = review.unread.map((place, index) => ({
+    ordinal: place.ordinal,
+    values: values.places[index],
+  }));
+
+  return {
+    rowVersion: review.rowVersion,
+    corrections: accepted.flatMap((result) => {
+      const row = values.rows[result.id];
+      const correction = row && correctionOf(result, row);
+      return correction ? [correction] : [];
+    }),
+    rejected: rejected.map((r) => r.id),
+    entered: places.flatMap(({ ordinal, values: place }) =>
+      place?.state === 'entered' ? [enteredOf(ordinal, place)] : [],
+    ),
+    dismissed: places
+      .filter(({ values: place }) => place?.state === 'dismissed')
+      .map(({ ordinal }) => ordinal),
+    mappings: [],
+  };
+}
+
+type EditableField = 'value' | 'unit' | 'rangeText';
+
+/** A field of the form that the server found wrong, with the code it gave. */
+export type ServerFieldError =
+  | { name: `rows.${string}.${EditableField}`; code: ApprovalErrorCode }
+  | { name: `places.${number}.${EditableField}`; code: ApprovalErrorCode };
+
+// The JSON Pointer of a 422 error names a place in the request body: `/corrections/2/value`.
+// This finds the field of the form it came from. A pointer that names no single field
+// (`/rejected`, `/dismissed`, `/mappings/0`) has none, and its message is shown for the form.
+const FIELD_OF_POINTER: Record<string, EditableField> = {
+  value: 'value',
+  unit: 'unit',
+  range: 'rangeText',
+};
+
+export function serverFieldErrors(
+  problem: InvalidApprovalProblem,
+  request: ApproveRequest,
+  review: ReviewResponse,
+): ServerFieldError[] {
+  return problem.errors.flatMap(({ pointer, code }): ServerFieldError[] => {
+    const [, list, index, key] = pointer.split('/');
+    const field = FIELD_OF_POINTER[key ?? ''];
+    if (!field || index === undefined) return [];
+
+    if (list === 'corrections') {
+      const resultId = request.corrections[Number(index)]?.resultId;
+      return resultId ? [{ name: `rows.${resultId}.${field}`, code }] : [];
+    }
+    if (list === 'entered') {
+      const ordinal = request.entered[Number(index)]?.unreadOrdinal;
+      const place = review.unread.findIndex((u) => u.ordinal === ordinal);
+      return place >= 0 ? [{ name: `places.${place}.${field}`, code }] : [];
+    }
+    return [];
+  });
+}

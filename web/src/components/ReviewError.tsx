@@ -5,6 +5,8 @@ import { ReviewConflict } from './ReviewConflict';
 // One message of its own for each way the call can fail. A `Record` over the kinds makes
 // TypeScript fail the build when a new kind has no message. A 409 has its own component.
 const MESSAGE: Record<Exclude<ApiErrorKind, 'conflict'>, TextKey> = {
+  antiforgery: 'error.antiforgery',
+  rejected: 'error.unexpected', // only an approval is answered with 422
   badRequest: 'error.badRequest',
   unauthorized: 'error.unauthorized',
   notFound: 'error.notFound',
