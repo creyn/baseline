@@ -3,9 +3,9 @@ import { App } from './App';
 import { t } from './i18n';
 
 describe('App', () => {
-  it('shows the app name and the placeholder text from the locale file', () => {
+  it('shows the app name and the review page', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: t('app.name') })).toBeInTheDocument();
-    expect(screen.getByText(t('app.placeholder'))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: t('review.title') })).toBeInTheDocument();
   });
 });

@@ -18,14 +18,14 @@
 
 ## 3. Results list
 
-- [ ] 3.1 The review route for one version: name, value, unit, range, flag, and the computed flag when it differs
-- [ ] 3.2 The low-confidence mark, with text
-- [ ] 3.3 Page number and the box of each result as data (no image)
-- [ ] 3.4 Accept and reject a row; the counts of accepted and rejected rows
+- [x] 3.1 The review page for one version: name, value, unit, range, flag, and the computed flag when it differs
+- [x] 3.2 The low-confidence mark, with text
+- [x] 3.3 Page number and the box of each result as data (no image)
+- [x] 3.4 Accept and reject a row; the counts of accepted and rejected rows
 
 ## 4. Data fetching with the mock
 
-- [ ] 4.1 TanStack Query: `getReview` with loading, error and retry states (401, 404, 503, a network error)
+- [ ] 4.1 The route (`docId` and `verId` from the URL) and TanStack Query: `getReview` with loading, error and retry states (401, 404, 503, a network error)
 - [ ] 4.2 MSW handlers from the examples, with an in-memory `rowVersion` and the same answers as the contract (200, 409, 422)
 - [ ] 4.3 `approve` mutation: one call at a time, the antiforgery header, one automatic retry after a 500 or 503, a retry after a lost response, the 409 handling of the screen spec
 - [ ] 4.4 Retry of failed calls (one rule, starting values): the review call after a 500 or 503 at most 2 times (3 tries in all); the approval once, automatically, after a 500 or 503; both honour `Retry-After`; then a message with a retry button
