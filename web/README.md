@@ -2,7 +2,7 @@
 
 The UI of Baseline: TypeScript and React 19, built with Vite ([ADR-0002](../docs/adr/0002-languages-dotnet-python-and-typescript.md)). The API serves the build output from the same domain and the UI calls it with the session cookie only, with no tokens in the browser ([ADR-0010](../docs/adr/0010-identity-users-and-consent.md)).
 
-Today it is a skeleton: one page with the app name and a placeholder text.
+Today it shows the results list of one review on static data (the contract example from `contracts/examples`): no data fetching and no correction form yet.
 
 ## Commands
 

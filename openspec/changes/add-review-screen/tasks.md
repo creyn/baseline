@@ -18,10 +18,10 @@
 
 ## 3. Results list
 
-- [ ] 3.1 The review route for one version: name, value, unit, range, flag, and the computed flag when it differs
-- [ ] 3.2 The low-confidence mark, with text
-- [ ] 3.3 Page number and the box of each result as data (no image)
-- [ ] 3.4 Accept and reject a row; the counts of accepted and rejected rows
+- [x] 3.1 The review route for one version: name, value, unit, range, flag, and the computed flag when it differs
+- [x] 3.2 The low-confidence mark, with text
+- [x] 3.3 Page number and the box of each result as data (no image)
+- [x] 3.4 Accept and reject a row; the counts of accepted and rejected rows
 
 ## 4. Data fetching with the mock
 

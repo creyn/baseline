@@ -1,6 +1,44 @@
 {
   "app": {
-    "name": "Baseline",
-    "placeholder": "Tu pojawią się Twoje wyniki badań. Aplikacja jest w budowie."
+    "name": "Baseline"
+  },
+  "review": {
+    "title": "Przegląd wyników",
+    "unread": "Miejsca, których nie udało się odczytać",
+    "unreadHelp": "Wpisanie wyniku ręcznie albo pominięcie miejsca pojawi się w następnym kroku.",
+    "unreadNone": "Brak nieodczytanych miejsc."
+  },
+  "counts": {
+    "accepted": "Przyjęte",
+    "rejected": "Odrzucone"
+  },
+  "table": {
+    "caption": "Wyniki do sprawdzenia",
+    "name": "Nazwa",
+    "value": "Wartość",
+    "unit": "Jednostka",
+    "range": "Zakres referencyjny",
+    "flag": "Flaga z wydruku",
+    "computedFlag": "Flaga obliczona",
+    "source": "Miejsce na stronie",
+    "decision": "Decyzja"
+  },
+  "row": {
+    "lowConfidence": "Do sprawdzenia: niska pewność odczytu",
+    "flagDiffers": "Różni się od flagi z wydruku",
+    "accept": "Przyjmij",
+    "reject": "Odrzuć",
+    "accepted": "Przyjęty",
+    "rejected": "Odrzucony",
+    "page": "Strona",
+    "boxX": "Od lewej",
+    "boxY": "Od góry",
+    "boxW": "Szerokość",
+    "boxH": "Wysokość"
+  },
+  "flag": {
+    "H": "Wysoka (H)",
+    "L": "Niska (L)",
+    "none": "Brak"
   }
 }
