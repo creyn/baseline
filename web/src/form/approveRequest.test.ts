@@ -16,7 +16,7 @@ function formWith(change: (values: FormValues) => void): FormValues {
 // A form that has the third result's missing date, and the unread place dismissed.
 const dated = (values: FormValues) => {
   values.rows[third.id]!.collectedAt = '2026-04-10 07:25';
-  values.places[0]!.state = 'dismissed';
+  values.places.p0!.state = 'dismissed';
 };
 
 describe('buildApproveRequest', () => {
@@ -76,7 +76,7 @@ describe('buildApproveRequest', () => {
       reviewResponse,
       formWith((values) => {
         dated(values);
-        Object.assign(values.places[0]!, {
+        Object.assign(values.places.p0!, {
           state: 'entered',
           name: 'Witamina D',
           value: '32,5',
@@ -159,11 +159,10 @@ describe('serverFieldErrors', () => {
         { pointer: '/corrections/0/range', code: 'invalidValue' },
       ),
       request,
-      reviewResponse,
     );
     expect(errors).toEqual([
       { name: `rows.${first.id}.value`, code: 'invalidValue' },
-      { name: 'places.0.value', code: 'invalidValue' },
+      { name: 'places.p0.value', code: 'invalidValue' },
       { name: `rows.${first.id}.rangeText`, code: 'invalidValue' },
     ]);
   });
@@ -177,7 +176,6 @@ describe('serverFieldErrors', () => {
         { pointer: '/corrections/9/value', code: 'invalidValue' },
       ),
       request,
-      reviewResponse,
     );
     expect(errors).toEqual([]);
   });

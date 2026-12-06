@@ -3,6 +3,8 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getAntiforgeryToken } from '../api/client';
 import { MAX_RETRY_AFTER_MS, RETRY_DELAY_MS } from '../api/retry';
+import { reviewQueryKey } from '../api/useReview';
+import { reviewResponse } from '../fixtures/reviewResponse';
 import type { VersionStatus } from '../api/schemas';
 import { t, type TextKey } from '../i18n';
 import { mock } from '../mocks/mockApi';
@@ -68,6 +70,17 @@ describe('approval: the request', () => {
     expect(localStorage).toHaveLength(0);
     expect(sessionStorage).toHaveLength(0);
     setItem.mockRestore();
+  });
+
+  it('marks the review in the cache as stale, without reading it again', async () => {
+    const { client } = await renderLoadedScreen();
+    await makeApprovable();
+
+    fireEvent.click(approveButton());
+    expect(await screen.findByText(t('approve.done'))).toBeInTheDocument();
+    const key = reviewQueryKey(reviewResponse.docId, reviewResponse.verId);
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(mock.calls.getReview).toBe(1);
   });
 
   it('sends a result entered by hand with the ordinal of its place', async () => {
@@ -202,7 +215,11 @@ describe('approval: a 422', () => {
     expect(fieldOf(second.name, 'value')).toBeInvalid();
     expect(fieldOf(second.name, 'value')).toHaveValue('99');
     expect(screen.queryByText(t('approve.done'))).not.toBeInTheDocument();
-    expect(approveButton()).toBeEnabled();
+    // The message sits on the field, so the button stays off until the user changes the field.
+    expect(approveButton()).toBeDisabled();
+    type(fieldOf(second.name, 'value'), '98');
+    await waitFor(() => expect(approveButton()).toBeEnabled());
+    expect(fieldOf(second.name, 'value')).toBeValid();
   });
 });
 
@@ -333,6 +350,44 @@ describe('approval: other failures', () => {
     expect(screen.queryByText(t('approve.done'))).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t('error.retry') })).not.toBeInTheDocument();
     expect(screen.getAllByRole('rowheader')).toHaveLength(3);
+  });
+
+  it('a malformed request has its own message, without a retry button', async () => {
+    await renderLoadedScreen();
+    await makeApprovable();
+    server.use(
+      http.post(APPROVE_URL, () =>
+        problemResponse(400, {
+          type: '/problems/invalid-request',
+          title: 'The request is malformed',
+          status: 400,
+        }),
+      ),
+    );
+
+    fireEvent.click(approveButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('approve.invalid'));
+    expect(screen.queryByRole('button', { name: t('error.retry') })).not.toBeInTheDocument();
+  });
+
+  it('the retry button sends one request on a double click, and is off for an invalid form', async () => {
+    await renderLoadedScreen();
+    await makeApprovable();
+    server.use(http.post(APPROVE_URL, () => HttpResponse.error(), { once: true }));
+    fireEvent.click(approveButton());
+    const retry = await screen.findByRole('button', { name: t('error.retry') });
+
+    // An invalid field turns the retry off, as it does the approve button.
+    type(fieldOf(first.name, 'value'), '12,5,3');
+    await waitFor(() => expect(retry).toBeDisabled());
+    type(fieldOf(first.name, 'value'), '12,5');
+    await waitFor(() => expect(retry).toBeEnabled());
+
+    mock.setDelay(100);
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(await screen.findByText(t('approve.done'))).toBeInTheDocument();
+    expect(mock.calls.approve).toBe(1);
   });
 
   it('401 says the session expired', async () => {

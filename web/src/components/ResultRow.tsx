@@ -16,7 +16,7 @@ interface ResultRowProps {
 export function ResultRow({ result }: ResultRowProps) {
   const { control, setValue, trigger } = useFormContext<FormValues>();
   const prefix = `rows.${result.id}` as const;
-  // `useWatch` re-renders this row when its own values change, and no other row.
+  // `useWatch` subscribes this row to its own values.
   const row = useWatch({ control, name: prefix });
   const differs = result.flag !== result.computedFlag;
   const { bbox } = result;

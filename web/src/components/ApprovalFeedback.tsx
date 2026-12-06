@@ -13,7 +13,7 @@ const FAILURE: Record<
   network: { text: 'approve.failed', retry: true },
   unexpected: { text: 'approve.failed', retry: true },
   antiforgery: { text: 'error.antiforgery', retry: false },
-  badRequest: { text: 'approve.failed', retry: false },
+  badRequest: { text: 'approve.invalid', retry: false },
   unauthorized: { text: 'error.unauthorized', retry: false },
   notFound: { text: 'error.notFound', retry: false },
 };
@@ -21,12 +21,18 @@ const FAILURE: Record<
 interface ApprovalFeedbackProps {
   /** The error of the last approval, or null. An approval that ended `Approved` shows no error. */
   error: ApiError | null;
-  /** Sends the same approval again. The same `rowVersion` makes that safe. */
+  /**
+   * Submits the form again with its current values. The `rowVersion` makes that safe: the retry
+   * writes once, or gets 409 `Approved`. If the first try had written and the user edited the
+   * form since, those edits are lost, because the retry then only finds the version approved.
+   */
   onRetry: () => void;
+  /** The retry button is off while a call runs, and whenever the approve button is off. */
+  retryDisabled: boolean;
 }
 
 // What the screen says after an approval that did not succeed.
-export function ApprovalFeedback({ error, onRetry }: ApprovalFeedbackProps) {
+export function ApprovalFeedback({ error, onRetry, retryDisabled }: ApprovalFeedbackProps) {
   if (error === null) return null;
   const failure = failureOf(error);
 
@@ -58,7 +64,7 @@ export function ApprovalFeedback({ error, onRetry }: ApprovalFeedbackProps) {
         <div role="alert">
           <p>{t(text)}</p>
           {retry && (
-            <button type="button" onClick={onRetry}>
+            <button type="button" disabled={retryDisabled} onClick={onRetry}>
               {t('error.retry')}
             </button>
           )}

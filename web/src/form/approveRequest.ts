@@ -9,14 +9,16 @@ import type {
 } from '../api/schemas';
 import { instantOf } from './collectedAt';
 import {
+  nullIfEmpty,
+  placeKey,
   rangeOf,
   rowDefaults,
+  splitResults,
   type FormValues,
+  type PlaceKey,
   type PlaceValues,
   type RowValues,
 } from './reviewForm';
-
-const nullIfEmpty = (text: string) => (text === '' ? null : text);
 
 // Only the fields the user changed, so an unchanged field is never sent (screen spec). The
 // extracted result is the reference: `rowDefaults` is what the row showed before any change.
@@ -54,11 +56,10 @@ function enteredOf(ordinal: number, place: PlaceValues): EnteredResult {
 // places. The form is valid when this runs (react-hook-form checks it first).
 // `review` is the list of what exists; stale keys in the form are ignored.
 export function buildApproveRequest(review: ReviewResponse, values: FormValues): ApproveRequest {
-  const rejected = review.results.filter((r) => values.rows[r.id]?.decision === 'rejected');
-  const accepted = review.results.filter((r) => !rejected.includes(r));
-  const places = review.unread.map((place, index) => ({
+  const { accepted, rejected } = splitResults(review, values);
+  const places = review.unread.map((place) => ({
     ordinal: place.ordinal,
-    values: values.places[index],
+    values: values.places[placeKey(place.ordinal)],
   }));
 
   return {
@@ -84,11 +85,13 @@ type EditableField = 'value' | 'unit' | 'rangeText';
 /** A field of the form that the server found wrong, with the code it gave. */
 export type ServerFieldError =
   | { name: `rows.${string}.${EditableField}`; code: ApprovalErrorCode }
-  | { name: `places.${number}.${EditableField}`; code: ApprovalErrorCode };
+  | { name: `places.${PlaceKey}.${EditableField}`; code: ApprovalErrorCode };
 
 // The JSON Pointer of a 422 error names a place in the request body: `/corrections/2/value`.
 // This finds the field of the form it came from. A pointer that names no single field
 // (`/rejected`, `/dismissed`, `/mappings/0`) has none, and its message is shown for the form.
+// A pointer to `/range` always marks the field of the printed range text, because the contract
+// sends one range object and the pointer does not say which of the three fields was wrong.
 const FIELD_OF_POINTER: Record<string, EditableField> = {
   value: 'value',
   unit: 'unit',
@@ -98,7 +101,6 @@ const FIELD_OF_POINTER: Record<string, EditableField> = {
 export function serverFieldErrors(
   problem: InvalidApprovalProblem,
   request: ApproveRequest,
-  review: ReviewResponse,
 ): ServerFieldError[] {
   return problem.errors.flatMap(({ pointer, code }): ServerFieldError[] => {
     const [, list, index, key] = pointer.split('/');
@@ -111,8 +113,7 @@ export function serverFieldErrors(
     }
     if (list === 'entered') {
       const ordinal = request.entered[Number(index)]?.unreadOrdinal;
-      const place = review.unread.findIndex((u) => u.ordinal === ordinal);
-      return place >= 0 ? [{ name: `places.${place}.${field}`, code }] : [];
+      return ordinal === undefined ? [] : [{ name: `places.${placeKey(ordinal)}.${field}`, code }];
     }
     return [];
   });

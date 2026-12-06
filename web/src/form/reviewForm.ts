@@ -15,12 +15,19 @@ export const MAX_LENGTH = {
   rangeText: 2000,
   rangeLow: 50,
   rangeHigh: 50,
-  collectedAt: 16, // "2026-04-10 07:25"
+  collectedAt: 16, // "2026-04-10 07:25", not in the contract
 };
 
 export type FieldKey = keyof typeof MAX_LENGTH;
+
+// A place is kept by its ordinal, as a row by its result id, so a reload that changes the list of
+// unread places keeps the state of each place that is still there. The key has a letter in front
+// because react-hook-form turns a number in a path into an array index.
+export type PlaceKey = `p${number}`;
+export const placeKey = (ordinal: number): PlaceKey => `p${ordinal}`;
+
 /** The path of one text field of the form. A leaf, so its error is one message. */
-export type FieldPath = `rows.${string}.${FieldKey}` | `places.${number}.${FieldKey}`;
+export type FieldPath = `rows.${string}.${FieldKey}` | `places.${PlaceKey}.${FieldKey}`;
 
 export type Decision = 'accepted' | 'rejected';
 export type PlaceState = 'open' | 'entered' | 'dismissed';
@@ -36,23 +43,22 @@ const resultFields = {
 };
 type ResultFields = z.infer<z.ZodObject<typeof resultFields>>;
 
+/** An empty text means null (no unit, no range limit). The one place that rule lives. */
+export const nullIfEmpty = (text: string): string | null => (text === '' ? null : text);
+
+function rangeKind(text: string | null, low: string | null, high: string | null): Range['kind'] {
+  if (low !== null && high !== null) return 'interval';
+  if (high !== null) return 'lt';
+  if (low !== null) return 'gt';
+  return text !== null ? 'text' : 'none';
+}
+
 // The reference range typed as three texts: as printed, and the two limits.
 export function rangeOf(fields: Pick<ResultFields, 'rangeText' | 'rangeLow' | 'rangeHigh'>): Range {
-  const orNull = (text: string) => (text === '' ? null : text);
-  const text = orNull(fields.rangeText);
-  const low = orNull(fields.rangeLow);
-  const high = orNull(fields.rangeHigh);
-  const kind: Range['kind'] =
-    low !== null && high !== null
-      ? 'interval'
-      : high !== null
-        ? 'lt'
-        : low !== null
-          ? 'gt'
-          : text !== null
-            ? 'text'
-            : 'none';
-  return { text, low, high, kind };
+  const text = nullIfEmpty(fields.rangeText);
+  const low = nullIfEmpty(fields.rangeLow);
+  const high = nullIfEmpty(fields.rangeHigh);
+  return { text, low, high, kind: rangeKind(text, low, high) };
 }
 
 // The rules of the fields, in one place for rows and places. They use the shared rule of
@@ -68,7 +74,7 @@ function fieldIssues(fields: ResultFields): FieldIssue[] {
   const invalidRange = t('form.invalidRange');
   const checks: [string, boolean, string][] = [
     ['value', isValidValue(fields.value), t('form.invalidValue')],
-    ['unit', isValidUnit(fields.unit === '' ? null : fields.unit), t('form.invalidUnit')],
+    ['unit', isValidUnit(nullIfEmpty(fields.unit)), t('form.invalidUnit')],
     // Each part of the range is checked alone, so its error lands on the field that is wrong.
     ['rangeText', isValidRange(rangeOf({ ...noRange, rangeText: fields.rangeText })), invalidRange],
     ['rangeLow', isValidRange(rangeOf({ ...noRange, rangeLow: fields.rangeLow })), invalidRange],
@@ -108,17 +114,20 @@ export type PlaceValues = z.infer<typeof placeSchema>;
 export interface FormValues {
   /** Rows by result id, so a reloaded review finds the row of each result that still exists. */
   rows: Record<string, RowValues>;
-  /** Places by position in `review.unread`. */
-  places: PlaceValues[];
+  /** Places by `placeKey` of their ordinal. */
+  places: Record<string, PlaceValues>;
 }
 
 // The schema of the whole form, made for one review: it knows a row for each result of the review
-// and no other. After a reload the form can still hold the field of a result that is gone; the
-// schema ignores it, so it neither blocks the approval nor reaches the request.
+// and a place for each unread place, and no other. After a reload the form can still hold the
+// field of a result that is gone; the schema ignores it, so it neither blocks the approval nor
+// reaches the request.
 export function formSchemaOf(review: ReviewResponse) {
   return z.object({
     rows: z.object(Object.fromEntries(review.results.map((result) => [result.id, rowSchema]))),
-    places: z.array(placeSchema),
+    places: z.object(
+      Object.fromEntries(review.unread.map((place) => [placeKey(place.ordinal), placeSchema])),
+    ),
   });
 }
 
@@ -149,7 +158,18 @@ const placeDefaults: PlaceValues = {
 export function formDefaults(review: ReviewResponse): FormValues {
   return {
     rows: Object.fromEntries(review.results.map((result) => [result.id, rowDefaults(result)])),
-    places: review.unread.map(() => placeDefaults),
+    places: Object.fromEntries(
+      review.unread.map((place) => [placeKey(place.ordinal), placeDefaults]),
+    ),
+  };
+}
+
+/** The results split by the user's decision. The one place that filter lives. */
+export function splitResults(review: ReviewResponse, values: FormValues) {
+  const isRejected = (result: ReviewResult) => values.rows[result.id]?.decision === 'rejected';
+  return {
+    rejected: review.results.filter(isRejected),
+    accepted: review.results.filter((result) => !isRejected(result)),
   };
 }
 
@@ -161,14 +181,16 @@ export interface Summary {
 }
 
 // The counts the screen and the approve button need, derived from the form on every render:
-// nothing is counted twice in state.
+// nothing is counted twice in state. A place the form does not know yet counts as open.
 export function summarize(review: ReviewResponse, values: FormValues): Summary {
-  const rejected = review.results.filter((r) => values.rows[r.id]?.decision === 'rejected').length;
-  const placeStates = values.places.map((place) => place.state);
+  const { accepted, rejected } = splitResults(review, values);
+  const states = review.unread.map(
+    (place) => values.places[placeKey(place.ordinal)]?.state ?? 'open',
+  );
   return {
-    accepted: review.results.length - rejected,
-    rejected,
-    entered: placeStates.filter((state) => state === 'entered').length,
-    open: placeStates.filter((state) => state === 'open').length,
+    accepted: accepted.length,
+    rejected: rejected.length,
+    entered: states.filter((state) => state === 'entered').length,
+    open: states.filter((state) => state === 'open').length,
   };
 }

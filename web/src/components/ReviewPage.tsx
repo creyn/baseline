@@ -15,34 +15,43 @@ interface ReviewPageProps {
   review: ReviewResponse;
   /** A later read found the version in a status that cannot be approved (a 409). */
   readClosed?: boolean;
+  /** The review is being read again, so the form is about to change under the user. */
+  refetching?: boolean;
 }
 
 // The page of one version: the correction form and the approval.
-export function ReviewPage({ review, readClosed = false }: ReviewPageProps) {
+export function ReviewPage({ review, readClosed = false, refetching = false }: ReviewPageProps) {
   const headingId = useId();
   const approve = useApprove(review.docId, review.verId);
+  const approveStatus = conflictStatusOf(approve.error);
 
-  // `useForm` holds the state of the form: the values, the errors and which fields the user
-  // changed. The zod schema is the resolver: it checks the whole form and gives each error to its
-  // field. `onChange` checks a field while the user types in it.
+  // The zod schema checks the whole form. It is the resolver of `useForm`, which gives each error
+  // to its field.
   const schema = useMemo(() => formSchemaOf(review), [review]);
+  // `values` follows the review: when the review is read again (a 409), the form takes its new
+  // values, but `keepDirtyValues` leaves every field the user changed as they typed it.
+  const reviewValues = useMemo(() => formDefaults(review), [review]);
+  // `useForm` holds the state of the form: the values, the errors and which fields the user
+  // changed. `onChange` checks a field while the user types in it.
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     mode: 'onChange',
-    // `values` follows the review: when the review is read again (a 409), the form takes its new
-    // values, but `keepDirtyValues` leaves every field the user changed as they typed it.
-    values: useMemo(() => formDefaults(review), [review]),
+    values: reviewValues,
     resetOptions: { keepDirtyValues: true },
   });
-  // `useWatch` gives the values as they are now and renders the page when they change.
+  // `useWatch` gives the values as they are now and renders the page when any of them changes:
+  // the summary and the approve button follow every keystroke.
   const values = useWatch({ control: form.control }) as FormValues;
   const summary = summarize(review, values);
-  // The same schema as the resolver, run on the current values: the button must follow every
-  // keystroke at once, while `formState.isValid` is settled by an asynchronous check.
+  // The same schema as the resolver, run on the current values, for the rules of the client. Not
+  // `formState.isValid`: that is settled by an asynchronous check and lagged behind the typing.
   const fieldsValid = schema.safeParse(values).success;
+  // A message of the server (a 422) sits on a field until the user changes that field. The schema
+  // knows nothing of it, so the button reads the errors of the form.
+  const hasFieldErrors = Object.keys(form.formState.errors).length > 0;
+  const sending = form.formState.isSubmitting;
 
-  const approvedBefore = conflictStatusOf(approve.error) === 'Approved';
-  if (approve.isSuccess || approvedBefore) {
+  if (approve.isSuccess || approveStatus === 'Approved') {
     return (
       <section aria-labelledby={headingId}>
         <h2 id={headingId}>{t('review.title')}</h2>
@@ -53,10 +62,16 @@ export function ReviewPage({ review, readClosed = false }: ReviewPageProps) {
 
   // Nothing is approved while the version cannot take it: another status on a later read or on
   // the approval itself (`PendingReview` is reloaded, so the user can approve again).
-  const approveStatus = conflictStatusOf(approve.error);
   const closed = readClosed || (approveStatus !== undefined && approveStatus !== 'PendingReview');
   const nothingToApprove = summary.accepted + summary.entered === 0;
-  const canApprove = fieldsValid && !nothingToApprove && summary.open === 0 && !closed;
+  const canApprove =
+    fieldsValid &&
+    !hasFieldErrors &&
+    !nothingToApprove &&
+    summary.open === 0 &&
+    !closed &&
+    !refetching &&
+    !sending;
 
   // `handleSubmit` runs the resolver first and calls us only with valid values. While we wait for
   // the call, `isSubmitting` is true from the first click on, so a double click sends one request.
@@ -69,13 +84,12 @@ export function ReviewPage({ review, readClosed = false }: ReviewPageProps) {
       showServerErrors(error, request);
     }
   });
-  const sending = form.formState.isSubmitting;
 
   // The fields the server found wrong get their message next to them.
   function showServerErrors(error: unknown, request: ApproveRequest) {
     const failure = failureOf(error);
     if (failure.kind !== 'rejected') return;
-    for (const { name, code } of serverFieldErrors(failure.problem, request, review)) {
+    for (const { name, code } of serverFieldErrors(failure.problem, request)) {
       form.setError(name, { type: 'server', message: t(`approve.codes.${code}`) });
     }
   }
@@ -98,8 +112,12 @@ export function ReviewPage({ review, readClosed = false }: ReviewPageProps) {
           <UnreadList places={review.unread} />
           {summary.open > 0 && <p>{t('place.openCount', { count: summary.open })}</p>}
           {nothingToApprove && <NothingToApprove />}
-          <ApprovalFeedback error={approve.error} onRetry={() => void submit()} />
-          <button type="submit" disabled={!canApprove || sending}>
+          <ApprovalFeedback
+            error={approve.error}
+            onRetry={() => void submit()}
+            retryDisabled={!canApprove}
+          />
+          <button type="submit" disabled={!canApprove}>
             {sending ? t('approve.pending') : t('approve.button')}
           </button>
         </form>

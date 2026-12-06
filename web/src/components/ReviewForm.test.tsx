@@ -199,6 +199,35 @@ describe('at least one accepted result', () => {
   });
 });
 
+describe('a review that is read again', () => {
+  it('keeps the state of each place by its ordinal when the list of places changes', async () => {
+    const { client } = await renderLoadedScreen();
+    fireEvent.click(placeButton('place.dismiss'));
+    expect(screen.getByText(t('place.dismissed'))).toBeInTheDocument();
+
+    // A new place comes first, and the dismissed one (ordinal 0) is now second.
+    const [known] = mock.review.unread;
+    mock.review.unread = [{ ...known!, ordinal: 1 }, known!];
+    mock.changeRowVersion();
+    await act(() => client.refetchQueries());
+
+    await waitFor(() => expect(screen.getAllByText(t('place.dismissed'))).toHaveLength(1));
+    expect(screen.getAllByText(t('place.open'))).toHaveLength(1);
+    expect(screen.getByText(t('place.openCount', { count: 1 }))).toBeInTheDocument();
+  });
+
+  it('turns the approve button off while it is read', async () => {
+    const { client } = await renderLoadedScreen();
+    await makeApprovable();
+
+    mock.setDelay(150);
+    const reading = act(() => client.refetchQueries());
+    await waitFor(() => expect(approveButton()).toBeDisabled());
+    await reading;
+    await waitFor(() => expect(approveButton()).toBeEnabled());
+  });
+});
+
 describe('a later read that failed with a 409', () => {
   it('turns the approve button off and keeps the page and the form', async () => {
     const { client } = await renderLoadedScreen();

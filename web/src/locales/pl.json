@@ -99,6 +99,7 @@
     "remove": "Usuń dokument",
     "reprocess": "Przetwórz ponownie",
     "changed": "Wersja zmieniła się w międzyczasie. Wczytano ją ponownie, a Twoje zmiany zachowano tam, gdzie wyniki nadal istnieją. Sprawdź je i zatwierdź ponownie.",
+    "invalid": "Żądanie zatwierdzenia jest nieprawidłowe. Wczytaj stronę ponownie.",
     "failed": "Nie udało się potwierdzić zatwierdzenia. Spróbuj ponownie: powtórzenie niczego nie zapisze dwa razy.",
     "rejected": "Serwer odrzucił zatwierdzenie. Popraw to, co poniżej.",
     "codes": {

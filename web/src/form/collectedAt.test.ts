@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Instant } from '../api/schemas';
 import { dateTextOf, instantOf, isValidDateText } from './collectedAt';
 
@@ -45,5 +45,22 @@ describe('instantOf', () => {
 
   it('refuses text that is not a date', () => {
     expect(() => instantOf('soon')).toThrow();
+  });
+});
+
+// In Poland the clocks went forward on 2026-03-29: 02:30 did not exist that night.
+describe('a time inside the gap of the clock change', () => {
+  const before = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = 'Europe/Warsaw';
+  });
+  afterAll(() => {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  });
+
+  it('is accepted as the browser resolves it, with a real offset', () => {
+    expect(isValidDateText('2026-03-29 02:30')).toBe(true);
+    expect(instantOf('2026-03-29 02:30').collectedAt).toBe('2026-03-29T03:30:00+02:00');
   });
 });

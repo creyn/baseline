@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import type { UnreadPlace } from '../api/schemas';
-import type { FormValues, PlaceState } from '../form/reviewForm';
+import { placeKey, type FormValues, type PlaceState } from '../form/reviewForm';
 import { t } from '../i18n';
 import { TextField } from './TextField';
 
@@ -22,8 +22,8 @@ export function UnreadList({ places }: UnreadListProps) {
         <>
           <p>{t('review.unreadHelp')}</p>
           <ul>
-            {places.map((place, index) => (
-              <UnreadItem key={place.ordinal} place={place} index={index} />
+            {places.map((place) => (
+              <UnreadItem key={place.ordinal} place={place} />
             ))}
           </ul>
         </>
@@ -32,15 +32,9 @@ export function UnreadList({ places }: UnreadListProps) {
   );
 }
 
-interface UnreadItemProps {
-  place: UnreadPlace;
-  /** The position in `review.unread`, which is also its position in the form. */
-  index: number;
-}
-
-function UnreadItem({ place, index }: UnreadItemProps) {
+function UnreadItem({ place }: { place: UnreadPlace }) {
   const { control, setValue, trigger } = useFormContext<FormValues>();
-  const prefix = `places.${index}` as const;
+  const prefix = `places.${placeKey(place.ordinal)}` as const;
   const state = useWatch({ control, name: `${prefix}.state` });
   const subject = t('row.page', { page: place.page });
 

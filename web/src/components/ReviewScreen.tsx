@@ -23,7 +23,7 @@ export function ReviewScreen({ docId, verId }: ReviewScreenProps) {
     return (
       <>
         {review.isError && <ReviewError error={review.error} onRetry={retry} />}
-        <ReviewPage review={review.data} readClosed={readClosed} />
+        <ReviewPage review={review.data} readClosed={readClosed} refetching={review.isFetching} />
       </>
     );
   }

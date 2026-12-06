@@ -9,20 +9,19 @@ interface DateParts {
 }
 
 // The date and time as typed, read in the browser's own time zone. Null for text that is not a
-// real date (`new Date` would roll 2026-02-31 over to March, so the parts are compared back).
+// real date (`new Date` would roll 2026-02-31 over to March, so the day is compared back).
+// A time that does not exist where the clocks go forward (02:30 on that night) is accepted as
+// the browser resolves it (03:30): the simpler choice, and the instant is still a real one.
 function parseDateText(text: string): DateParts | null {
   const match = DATE_TEXT.exec(text.trim());
   if (!match) return null;
   const part = (i: number) => Number(match[i] ?? 0); // no time typed: midnight
   const [year, month, day, hour, minute] = [part(1), part(2), part(3), part(4), part(5)] as const;
   const date = new Date(year, month - 1, day, hour, minute);
-  const same =
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day &&
-    date.getHours() === hour &&
-    date.getMinutes() === minute;
-  return same ? { date, hasTime: match[4] !== undefined } : null;
+  const sameDay =
+    date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+  const timeInRange = hour <= 23 && minute <= 59;
+  return sameDay && timeInRange ? { date, hasTime: match[4] !== undefined } : null;
 }
 
 export function isValidDateText(text: string): boolean {
@@ -31,7 +30,10 @@ export function isValidDateText(text: string): boolean {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** The text for the field: the date and time as the instant prints them, without conversion. */
+/**
+ * The text for the field: the date and time as the instant prints them, without conversion.
+ * To check against the API: this assumes the instant carries the printed local offset.
+ */
 export function dateTextOf(instant: string | null, hasTime: boolean): string {
   if (instant === null) return '';
   return hasTime ? `${instant.slice(0, 10)} ${instant.slice(11, 16)}` : instant.slice(0, 10);
