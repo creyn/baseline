@@ -1,11 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useId, useMemo } from 'react';
+import { useEffect, useId, useMemo } from 'react';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { conflictStatusOf, failureOf } from '../api/client';
 import type { ApproveRequest, ReviewResponse } from '../api/schemas';
 import { useApprove } from '../api/useApprove';
 import { buildApproveRequest, serverFieldErrors } from '../form/approveRequest';
-import { formDefaults, formSchemaOf, summarize, type FormValues } from '../form/reviewForm';
+import {
+  MAX_LENGTH,
+  formDefaults,
+  formSchemaOf,
+  summarize,
+  type FieldKey,
+  type FieldPath,
+  type FormValues,
+} from '../form/reviewForm';
 import { t } from '../i18n';
 import { ApprovalFeedback } from './ApprovalFeedback';
 import { ResultsTable } from './ResultsTable';
@@ -39,6 +47,23 @@ export function ReviewPage({ review, readClosed = false, refetching = false }: R
     values: reviewValues,
     resetOptions: { keepDirtyValues: true },
   });
+
+  // A message of the server sits on a field until the user changes the row or place it belongs to
+  // (`range` marks only the text field, but the fix may be in a limit). `subscribe` runs its
+  // callback on every change, outside the render, and returns the function that unsubscribes.
+  useEffect(() => {
+    return form.subscribe({
+      formState: { values: true },
+      callback: ({ name }) => {
+        const [group, key] = name?.split('.') ?? [];
+        if (!group || !key) return;
+        for (const field of Object.keys(MAX_LENGTH) as FieldKey[]) {
+          const path = `${group}.${key}.${field}` as FieldPath;
+          if (form.getFieldState(path).error?.type === 'server') form.clearErrors(path);
+        }
+      },
+    });
+  }, [form]);
   // `useWatch` gives the values as they are now and renders the page when any of them changes:
   // the summary and the approve button follow every keystroke.
   const values = useWatch({ control: form.control }) as FormValues;
@@ -73,8 +98,9 @@ export function ReviewPage({ review, readClosed = false, refetching = false }: R
     !refetching &&
     !sending;
 
-  // `handleSubmit` runs the resolver first and calls us only with valid values. While we wait for
-  // the call, `isSubmitting` is true from the first click on, so a double click sends one request.
+  // `handleSubmit` runs the resolver first and calls us only with valid values. Both buttons rely
+  // on `canApprove`, which includes `!sending` and `!refetching`. `isSubmitting` turns `sending`
+  // on at the first click and keeps it on until the call ends, so a double click sends one request.
   const submit = form.handleSubmit(async (valid) => {
     const request = buildApproveRequest(review, valid);
     try {

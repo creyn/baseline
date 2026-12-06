@@ -18,12 +18,9 @@ export function useApprove(docId: string, verId: string) {
     retryDelay,
     networkMode: 'always',
     onSuccess: () => {
-      // The review in the cache is out of date now. Mark it stale without reading it again (a
-      // new read would only answer 409 `Approved`), so a later visit loads it afresh.
-      void queryClient.invalidateQueries({
-        queryKey: reviewQueryKey(docId, verId),
-        refetchType: 'none',
-      });
+      // The review in the cache is out of date now. Remove it instead of reading it again (a new
+      // read would only answer 409 `Approved`), so a later visit loads it afresh.
+      queryClient.removeQueries({ queryKey: reviewQueryKey(docId, verId) });
     },
     onError: (error) => {
       // The version changed meanwhile and is still waiting for review: read it again. The

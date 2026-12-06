@@ -10,8 +10,8 @@ interface DateParts {
 
 // The date and time as typed, read in the browser's own time zone. Null for text that is not a
 // real date (`new Date` would roll 2026-02-31 over to March, so the day is compared back).
-// A time that does not exist where the clocks go forward (02:30 on that night) is accepted as
-// the browser resolves it (03:30): the simpler choice, and the instant is still a real one.
+// A time that does not exist where the clocks go forward (02:30 on that night) is accepted: the
+// instant is sent as the browser resolves it (03:30+02:00), while the field keeps what was typed.
 function parseDateText(text: string): DateParts | null {
   const match = DATE_TEXT.exec(text.trim());
   if (!match) return null;

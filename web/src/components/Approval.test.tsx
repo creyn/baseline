@@ -72,14 +72,14 @@ describe('approval: the request', () => {
     setItem.mockRestore();
   });
 
-  it('marks the review in the cache as stale, without reading it again', async () => {
+  it('removes the review from the cache, without reading it again', async () => {
     const { client } = await renderLoadedScreen();
     await makeApprovable();
 
     fireEvent.click(approveButton());
     expect(await screen.findByText(t('approve.done'))).toBeInTheDocument();
     const key = reviewQueryKey(reviewResponse.docId, reviewResponse.verId);
-    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(key)).toBeUndefined();
     expect(mock.calls.getReview).toBe(1);
   });
 
@@ -220,6 +220,34 @@ describe('approval: a 422', () => {
     type(fieldOf(second.name, 'value'), '98');
     await waitFor(() => expect(approveButton()).toBeEnabled());
     expect(fieldOf(second.name, 'value')).toBeValid();
+  });
+});
+
+describe('approval: a 422 on a range', () => {
+  it('a change in the row clears the message of the server, so the button turns on', async () => {
+    await renderLoadedScreen();
+    await makeApprovable();
+    type(fieldOf(first.name, 'rangeHigh'), '500');
+    server.use(
+      http.post(APPROVE_URL, () =>
+        problemResponse(422, {
+          type: '/problems/invalid-approval',
+          title: 'The decision cannot be approved',
+          status: 422,
+          errors: [{ pointer: '/corrections/0/range', code: 'invalidValue' }],
+        }),
+      ),
+    );
+
+    fireEvent.click(approveButton());
+    await screen.findByRole('alert');
+    expect(fieldOf(first.name, 'rangeText')).toBeInvalid();
+    expect(approveButton()).toBeDisabled();
+
+    // The fix is in another field of the same row.
+    type(fieldOf(first.name, 'rangeLow'), '31');
+    await waitFor(() => expect(approveButton()).toBeEnabled());
+    expect(fieldOf(first.name, 'rangeText')).toBeValid();
   });
 });
 
