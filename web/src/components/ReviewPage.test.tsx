@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReviewResponse, ReviewResult } from '../api/types';
+import type { ReviewResponse, ReviewResult } from '../api/schemas';
 import { reviewResponse } from '../fixtures/reviewResponse';
 import { t } from '../i18n';
 import { ReviewPage } from './ReviewPage';

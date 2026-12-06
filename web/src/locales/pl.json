@@ -2,7 +2,29 @@
   "app": {
     "name": "Baseline"
   },
+  "route": {
+    "notFound": "Nie znaleziono strony."
+  },
+  "error": {
+    "retry": "Spróbuj ponownie",
+    "badRequest": "Adres strony jest nieprawidłowy.",
+    "unauthorized": "Sesja wygasła. Zaloguj się ponownie.",
+    "notFound": "Ten dokument jest niedostępny.",
+    "serverError": "Wystąpił błąd serwera. Spróbuj ponownie.",
+    "unavailable": "Usługa jest chwilowo niedostępna. Spróbuj ponownie za chwilę.",
+    "network": "Brak połączenia z serwerem. Sprawdź sieć i spróbuj ponownie.",
+    "unexpected": "Nie udało się wczytać wyników. Spróbuj ponownie."
+  },
+  "conflict": {
+    "pendingReview": "Wersja zmieniła się w międzyczasie. Wczytaj ją ponownie.",
+    "approved": "Ta wersja jest już zatwierdzona.",
+    "uploaded": "Dokument jest jeszcze przetwarzany. Spróbuj ponownie za chwilę.",
+    "nothingToReview": "Nie ma tu nic do sprawdzenia.",
+    "superseded": "Nowsza wersja zastąpiła tę. Otwórz stronę dokumentu, aby zobaczyć najnowszą.",
+    "archived": "Nowsza wersja została zatwierdzona, a ta jest zachowana jako historia."
+  },
   "review": {
+    "loading": "Wczytywanie wyników…",
     "title": "Przegląd wyników",
     "unread": "Miejsca, których nie udało się odczytać",
     "unreadHelp": "Tych wyników nie udało się odczytać z dokumentu.",

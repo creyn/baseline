@@ -2,7 +2,15 @@
 
 The UI of Baseline: TypeScript and React 19, built with Vite ([ADR-0002](../docs/adr/0002-languages-dotnet-python-and-typescript.md)). The API serves the build output from the same domain and the UI calls it with the session cookie only, with no tokens in the browser ([ADR-0010](../docs/adr/0010-identity-users-and-consent.md)).
 
-Today it shows the results list of one review on static data (the contract example from `contracts/examples`): no data fetching and no correction form yet.
+Today it reads the review of one version from the API with TanStack Query and shows its results list, with loading, error, retry and 409 states. There is no real API yet: `npm run dev` answers every call with a mock (MSW), built from the contract examples. There is no correction form and no approval yet.
+
+The only screen is `/documents/{docId}/versions/{verId}/review`. With `npm run dev`, open the example version (fictional data):
+
+```
+http://localhost:5173/documents/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b/versions/019ab3c4-6e7f-7081-8b2c-3d4e5f6a7b8c/review
+```
+
+Any other path shows "not found".
 
 ## Commands
 
@@ -10,7 +18,7 @@ Node 22 (`.nvmrc`). Run in this folder:
 
 ```sh
 npm ci              # install the pinned versions from package-lock.json
-npm run dev         # development server
+npm run dev         # development server, with the mock API (MSW) in the browser
 npm run lint        # ESLint (typescript-eslint, react-hooks)
 npm run typecheck   # tsc, strict, noUncheckedIndexedAccess
 npm test            # Vitest with jsdom and Testing Library
@@ -18,6 +26,14 @@ npm run build       # typecheck, then vite build into dist/
 ```
 
 CI runs the same steps in the `web` job.
+
+## The mock API
+
+[src/mocks](src/mocks) answers like the API in [contracts/api.v1.openapi.json](../contracts/api.v1.openapi.json): the same codes and the same order of checks. It uses MSW, as the [design of the review screen](../openspec/changes/add-review-screen/design.md) says.
+
+- **In the browser**, only `npm run dev` starts it (a service worker that Vite's dev server serves). A production build has neither the mock code nor the worker file. Try the error states from the browser console: `baselineMock.fail('serverError', { times: 1 })`, `baselineMock.fail('unavailable', { retryAfterSeconds: 3 })`, `baselineMock.setVersionStatus('Superseded')`, `baselineMock.signOut()`, `baselineMock.reset()`.
+- **In tests**, [src/test/setup.ts](src/test/setup.ts) starts the same handlers in Node and resets the mock after each test. A test changes the answer with `mock` from [src/mocks/mockApi.ts](src/mocks/mockApi.ts).
+- **The zod schemas** of the contract are in [src/api/schemas.ts](src/api/schemas.ts), and a test parses every `contracts/examples/api.v1.*` file with them.
 
 ## Rules
 

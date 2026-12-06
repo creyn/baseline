@@ -10,11 +10,11 @@
 
 ## 2. Skeleton
 
-- [ ] 2.1 `web/` with Vite, React and strict TypeScript; scripts `dev`, `build`, `test`, `typecheck`
-- [ ] 2.2 Vitest, Testing Library and MSW set up; the mock starts with `npm run dev`
+- [x] 2.1 `web/` with Vite, React and strict TypeScript; scripts `dev`, `build`, `test`, `typecheck`
+- [x] 2.2 Vitest, Testing Library and MSW set up; the mock starts with `npm run dev`
 - [ ] 2.3 Locale files in Polish under `web/src/locales`, and a helper that fails a test when a component holds a literal text
-- [ ] 2.4 Types and zod schemas of the contract; a test parses every `contracts/examples/api.v1.*` file with them
-- [ ] 2.5 CI job for `web/`: install, type check, test, build (actions pinned to a commit SHA)
+- [x] 2.4 Types and zod schemas of the contract; a test parses every `contracts/examples/api.v1.*` file with them
+- [x] 2.5 CI job for `web/`: install, type check, test, build (actions pinned to a commit SHA)
 
 ## 3. Results list
 
@@ -25,11 +25,11 @@
 
 ## 4. Data fetching with the mock
 
-- [ ] 4.1 The route (`docId` and `verId` from the URL) and TanStack Query: `getReview` with loading, error and retry states (401, 404, 503, a network error)
-- [ ] 4.2 MSW handlers from the examples, with an in-memory `rowVersion` and the same answers as the contract (200, 409, 422)
+- [x] 4.1 The route (`docId` and `verId` from the URL) and TanStack Query: `getReview` with loading, error and retry states (401, 404, 503, a network error)
+- [x] 4.2 MSW handlers from the examples, with an in-memory `rowVersion` and the same answers as the contract (200, 409, 422)
 - [ ] 4.3 `approve` mutation: one call at a time, the antiforgery header, one automatic retry after a 500 or 503, a retry after a lost response, the 409 handling of the screen spec
-- [ ] 4.4 Retry of failed calls (one rule, starting values): the review call after a 500 or 503 at most 2 times (3 tries in all); the approval once, automatically, after a 500 or 503; both honour `Retry-After`; then a message with a retry button
-- [ ] 4.5 The mock answers 400 for a missing antiforgery token or a malformed request, and 500 on demand
+- [ ] 4.4 Retry of failed calls (one rule, starting values): the review call after a 500 or 503 at most 2 times (3 tries in all); the approval once, automatically, after a 500 or 503; both honour `Retry-After`; then a message with a retry button. The review call is done; the approval comes with 4.3
+- [x] 4.5 The mock answers 400 for a missing antiforgery token or a malformed request, and 500 on demand
 
 ## 5. Correction form
 

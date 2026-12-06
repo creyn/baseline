@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import type { ReviewResponse } from '../api/types';
+import type { ReviewResponse } from '../api/schemas';
 import { t } from '../i18n';
 import type { Decision } from './decision';
 import { ResultsTable } from './ResultsTable';

@@ -1,4 +1,4 @@
-import type { Flag, ReviewResult } from '../api/types';
+import type { Flag, ReviewResult } from '../api/schemas';
 import { t } from '../i18n';
 import type { Decision } from './decision';
 
