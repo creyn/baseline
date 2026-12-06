@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews a change in this repository before a pull request is opened. Use it on the branch diff. It checks privacy, the architecture decisions and the failure handling, and reports findings; it does not edit files.
+description: Reviews a change in this repository before a pull request is opened. Use it on the branch diff. It checks privacy, the architecture decisions, the failure handling and the quality of the code, and reports findings; it does not edit files.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -18,3 +18,4 @@ Check, in this order:
 6. **Language.** Everything in the repository is in English, in plain, short sentences.
 7. **Design changes** (ADRs, diagrams, use cases): follow the "Design review" section of `AGENTS.md`. Check the ADRs against each other and against the diagram generators in `tools/diagrams`, walk the life of each document, result, user and message, and look for anything an earlier version left behind.
 8. **Dependency updates.** On a Dependabot pull request that touches `services/extractor/requirements.txt` or `evals/synthetic/requirements.txt`, say that it may be merged only after a green live evals run on its last commit, started by hand (ADR-0021). On other branches the run starts with the pull request.
+9. **Code quality.** The logic does what the change says, including edge cases (empty input, nulls, boundaries; for running twice, see point 4). Names say what things are. No duplicated logic, dead code or needless complexity. The code follows the idioms of its language and framework, for example in React: rules of hooks, complete dependency lists and stable keys, no derived state copied into state, effects only for side effects. Point out a simpler way when there is one.
