@@ -37,7 +37,7 @@ CI runs the same steps in the `web` job.
 
 ## Rules
 
-- **Polish text lives only in [src/locales/pl.json](src/locales/pl.json).** Components read it through `t('key')` from [src/i18n.ts](src/i18n.ts), and a wrong key fails the typecheck. Code, comments and tests are in English.
+- **Polish text lives only in [src/locales/pl.json](src/locales/pl.json).** Components read it through `t('key')` from [src/i18n.ts](src/i18n.ts), and a wrong key fails the typecheck. Code, comments and tests are in English. [src/literalText.test.ts](src/literalText.test.ts) reads every component with the TypeScript compiler and fails, with file and line, on a text with letters in the markup or a literal in `aria-label`, `title`, `placeholder` or `alt`.
 - **Exact versions.** Dependencies are pinned without ranges and `package-lock.json` is committed.
 - **TypeScript is held below 6.1** because typescript-eslint does not support a newer version yet (to check when updating).
 - **The antiforgery token** is a fixed development value from `getAntiforgeryToken` in [src/api/client.ts](src/api/client.ts). The header name and the source of the token are placeholders (to check); the sign-in change replaces it.

@@ -1,13 +1,16 @@
+import { useContext } from 'react';
 import type { ReviewResult } from '../api/schemas';
 import { t } from '../i18n';
+import { DateHintContext } from './dateHint';
 import { ResultRow } from './ResultRow';
-import { DATE_HINT_ID } from './TextField';
 
 interface ResultsTableProps {
   results: ReviewResult[];
 }
 
 export function ResultsTable({ results }: ResultsTableProps) {
+  // The id of the hint of the date format comes from the page, which shares it with the places.
+  const dateHintId = useContext(DateHintContext);
   return (
     <table>
       <caption>{t('table.caption')}</caption>
@@ -22,7 +25,7 @@ export function ResultsTable({ results }: ResultsTableProps) {
           <th scope="col">{t('table.source')}</th>
           <th scope="col">
             {t('table.collectedAt')}
-            <p id={DATE_HINT_ID}>{t('form.dateHint')}</p>
+            <p id={dateHintId}>{t('form.dateHint')}</p>
           </th>
           <th scope="col">{t('table.decision')}</th>
         </tr>

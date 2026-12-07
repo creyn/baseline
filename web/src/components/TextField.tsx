@@ -1,6 +1,7 @@
-import { useId } from 'react';
+import { useContext, useId } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { t } from '../i18n';
+import { DateHintContext } from './dateHint';
 import {
   MAX_LENGTH,
   type FieldKey,
@@ -8,9 +9,6 @@ import {
   type FormValues,
   type PlaceKey,
 } from '../form/reviewForm';
-
-/** The id of the one hint of the date format, shown under the header of the date column. */
-export const DATE_HINT_ID = 'date-hint';
 
 const RANGE_KEYS = ['rangeText', 'rangeLow', 'rangeHigh'] as const;
 
@@ -28,6 +26,7 @@ interface TextFieldProps {
 // to the form: the input stays uncontrolled (the browser holds the text, and the form reads it
 // when it needs it). Reading `formState` below subscribes this field to the errors of the form.
 export function TextField({ prefix, field, subject, visibleLabel = false }: TextFieldProps) {
+  const dateHintId = useContext(DateHintContext);
   const inputId = useId();
   const errorId = useId();
   const { register, trigger, getFieldState, formState } = useFormContext<FormValues>();
@@ -40,9 +39,9 @@ export function TextField({ prefix, field, subject, visibleLabel = false }: Text
     void trigger(RANGE_KEYS.map((key) => `${prefix}.${key}` as FieldPath));
   const message = getFieldState(name, formState).error?.message;
   // The date has a format that cannot be guessed: the one hint, under the column header, is read
-  // with every date field.
-  const hasHint = field === 'collectedAt';
-  const describedBy = [hasHint ? DATE_HINT_ID : undefined, message === undefined ? undefined : errorId]
+  // with every date field of the table.
+  const hintId = field === 'collectedAt' ? dateHintId : undefined;
+  const describedBy = [hintId, message === undefined ? undefined : errorId]
     .filter((id) => id !== undefined)
     .join(' ');
 

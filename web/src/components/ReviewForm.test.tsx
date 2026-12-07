@@ -231,6 +231,19 @@ describe('unread places', () => {
   });
 });
 
+describe('the hint of the date format', () => {
+  it('is read with the date of a row and with the date of an entered place', async () => {
+    await renderLoadedScreen();
+    fireEvent.click(placeButton('place.enter'));
+
+    const hint = screen.getByText(t('form.dateHint'));
+    expect(hint.id).not.toBe('');
+    for (const subject of [first.name, placeSubject]) {
+      expect(fieldOf(subject, 'collectedAt').getAttribute('aria-describedby')).toContain(hint.id);
+    }
+  });
+});
+
 describe('at least one accepted result', () => {
   async function rejectAll() {
     for (const result of [first, second, third]) fireEvent.click(rowChoice('row.reject', result));

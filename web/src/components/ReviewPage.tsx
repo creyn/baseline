@@ -16,6 +16,7 @@ import {
 } from '../form/reviewForm';
 import { t } from '../i18n';
 import { ApprovalFeedback } from './ApprovalFeedback';
+import { DateHintContext } from './dateHint';
 import { ResultsTable } from './ResultsTable';
 import { UnreadList } from './UnreadList';
 
@@ -30,6 +31,9 @@ interface ReviewPageProps {
 // The page of one version: the correction form and the approval.
 export function ReviewPage({ review, readClosed = false, refetching = false }: ReviewPageProps) {
   const headingId = useId();
+  // The one hint of the date format: the table renders it, the date fields of the table and of
+  // the unread places read it.
+  const dateHintId = useId();
   const approve = useApprove(review.docId, review.verId);
   const approveStatus = conflictStatusOf(approve.error);
 
@@ -130,20 +134,22 @@ export function ReviewPage({ review, readClosed = false, refetching = false }: R
       </p>
       {/* `FormProvider` lets the rows and the places reach the form without passing it down. */}
       <FormProvider {...form}>
-        <form onSubmit={submit} noValidate aria-labelledby={headingId}>
-          <ResultsTable results={review.results} />
-          <UnreadList places={review.unread} />
-          {summary.open > 0 && <p>{t('place.openCount', { count: summary.open })}</p>}
-          {nothingToApprove && <NothingToApprove />}
-          <ApprovalFeedback
-            error={approve.error}
-            onRetry={() => void submit()}
-            retryDisabled={!canApprove}
-          />
-          <button type="submit" disabled={!canApprove}>
-            {sending ? t('approve.pending') : t('approve.button')}
-          </button>
-        </form>
+        <DateHintContext value={dateHintId}>
+          <form onSubmit={submit} noValidate aria-labelledby={headingId}>
+            <ResultsTable results={review.results} />
+            <UnreadList places={review.unread} />
+            {summary.open > 0 && <p>{t('place.openCount', { count: summary.open })}</p>}
+            {nothingToApprove && <NothingToApprove />}
+            <ApprovalFeedback
+              error={approve.error}
+              onRetry={() => void submit()}
+              retryDisabled={!canApprove}
+            />
+            <button type="submit" disabled={!canApprove}>
+              {sending ? t('approve.pending') : t('approve.button')}
+            </button>
+          </form>
+        </DateHintContext>
       </FormProvider>
     </section>
   );

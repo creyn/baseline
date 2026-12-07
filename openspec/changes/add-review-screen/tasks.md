@@ -12,7 +12,7 @@
 
 - [x] 2.1 `web/` with Vite, React and strict TypeScript; scripts `dev`, `build`, `test`, `typecheck`
 - [x] 2.2 Vitest, Testing Library and MSW set up; the mock starts with `npm run dev`
-- [ ] 2.3 Locale files in Polish under `web/src/locales`, and a helper that fails a test when a component holds a literal text
+- [x] 2.3 Locale files in Polish under `web/src/locales`, and a test that fails when a component holds a literal text
 - [x] 2.4 Types and zod schemas of the contract; a test parses every `contracts/examples/api.v1.*` file with them
 - [x] 2.5 CI job for `web/`: install, type check, test, build (actions pinned to a commit SHA)
 
