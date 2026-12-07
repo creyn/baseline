@@ -13,6 +13,7 @@ const FAILURE: Record<Exclude<ApiErrorKind, 'conflict'>, { text: TextKey; retry:
   unexpected: { text: 'error.unexpected', retry: true },
   badRequest: { text: 'error.badRequest', retry: false },
   antiforgery: { text: 'error.antiforgery', retry: false },
+  configuration: { text: 'error.configuration', retry: false },
   rejected: { text: 'error.unexpected', retry: false },
   unauthorized: { text: 'error.unauthorized', retry: false },
   notFound: { text: 'error.notFound', retry: false },

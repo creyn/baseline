@@ -9,6 +9,11 @@ import {
   type PlaceKey,
 } from '../form/reviewForm';
 
+/** The id of the one hint of the date format, shown under the header of the date column. */
+export const DATE_HINT_ID = 'date-hint';
+
+const RANGE_KEYS = ['rangeText', 'rangeLow', 'rangeHigh'] as const;
+
 interface TextFieldProps {
   /** The form path of the result: `rows.<resultId>` or `places.<placeKey>`. */
   prefix: `rows.${string}` | `places.${PlaceKey}`;
@@ -24,22 +29,26 @@ interface TextFieldProps {
 // when it needs it). Reading `formState` below subscribes this field to the errors of the form.
 export function TextField({ prefix, field, subject, visibleLabel = false }: TextFieldProps) {
   const inputId = useId();
-  const hintId = useId();
   const errorId = useId();
-  const { register, getFieldState, formState } = useFormContext<FormValues>();
+  const { register, trigger, getFieldState, formState } = useFormContext<FormValues>();
   // Only a place has a `name` field, and callers pass it only for a place.
   const name = `${prefix}.${field}` as FieldPath;
+  // The range is one field to the user: a change in one text checks the other two as well, so the
+  // error shows on the text that is wrong, not only on the one just typed in.
+  const isRange = field === 'rangeText' || field === 'rangeLow' || field === 'rangeHigh';
+  const checkRange = () =>
+    void trigger(RANGE_KEYS.map((key) => `${prefix}.${key}` as FieldPath));
   const message = getFieldState(name, formState).error?.message;
-  // The date has a format that cannot be guessed, so its hint is read with the field.
+  // The date has a format that cannot be guessed: the one hint, under the column header, is read
+  // with every date field.
   const hasHint = field === 'collectedAt';
-  const describedBy = [hasHint ? hintId : undefined, message === undefined ? undefined : errorId]
+  const describedBy = [hasHint ? DATE_HINT_ID : undefined, message === undefined ? undefined : errorId]
     .filter((id) => id !== undefined)
     .join(' ');
 
   return (
     <>
       {visibleLabel && <label htmlFor={inputId}>{t(`field.${field}`)}</label>}
-      {hasHint && <p id={hintId}>{t('form.dateHint')}</p>}
       <input
         id={inputId}
         type="text"
@@ -47,7 +56,7 @@ export function TextField({ prefix, field, subject, visibleLabel = false }: Text
         aria-invalid={message !== undefined}
         aria-describedby={describedBy === '' ? undefined : describedBy}
         maxLength={MAX_LENGTH[field]}
-        {...register(name)}
+        {...register(name, { onChange: isRange ? checkRange : undefined })}
       />
       {message !== undefined && <p id={errorId}>{message}</p>}
     </>

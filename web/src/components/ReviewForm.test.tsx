@@ -132,8 +132,8 @@ describe('a unit, a range and a date', () => {
 
   it('the format of the date is on the screen before typing, and linked to the field', async () => {
     await renderLoadedScreen();
-    // One hint for the date of each result.
-    expect(screen.getAllByText(t('form.dateHint'))).toHaveLength(3);
+    // One hint, under the header of the date column.
+    expect(screen.getAllByText(t('form.dateHint'))).toHaveLength(1);
     expect(fieldOf(third.name, 'collectedAt')).toHaveAccessibleDescription(t('form.dateHint'));
   });
 
@@ -169,6 +169,19 @@ describe('only what the user changed is checked', () => {
     // Back to what was extracted: nothing is changed, so nothing is checked.
     type(fieldOf(first.name, 'value'), '1:160');
     await waitFor(() => expect(approveButton()).toBeEnabled());
+  });
+
+  it('the range is one field: a change in one of its texts checks all three', async () => {
+    mock.review.results[0]!.range.low = 'abc';
+    await renderLoadedScreen();
+    await makeApprovable();
+    expect(screen.queryByText(t('form.invalidRange'))).not.toBeInTheDocument();
+
+    type(fieldOf(first.name, 'rangeText'), '30 - 500');
+    expect(await screen.findByText(t('form.invalidRange'))).toBeInTheDocument();
+    expect(fieldOf(first.name, 'rangeText')).toBeValid();
+    expect(fieldOf(first.name, 'rangeLow')).toBeInvalid();
+    expect(approveButton()).toBeDisabled();
   });
 
   it('the date is always needed, even when nothing else is changed', async () => {

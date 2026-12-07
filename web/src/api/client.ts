@@ -16,6 +16,7 @@ export type ApiFailure =
   | { kind: 'rejected'; problem: InvalidApprovalProblem } // 422, the approval only
   | { kind: 'serverError' | 'unavailable'; retryAfterMs?: number } // 500, 503
   | { kind: 'antiforgery' } // 400 with the antiforgery problem, the approval only
+  | { kind: 'configuration' } // no antiforgery token to send: the app is not set up for approval
   | { kind: 'badRequest' | 'unauthorized' | 'notFound' } // other 400, 401, 404
   | { kind: 'network' } // no answer at all (offline, connection lost)
   | { kind: 'unexpected' }; // any other status, or an answer that does not match the contract
@@ -133,11 +134,18 @@ export function getAntiforgeryToken(): string {
 }
 
 // POST /api/documents/{docId}/versions/{verId}/approve (operationId approveVersion).
-export function approveVersion(
+export async function approveVersion(
   docId: string,
   verId: string,
   body: ApproveRequest,
 ): Promise<ApproveResponse> {
+  let token: string;
+  try {
+    token = getAntiforgeryToken();
+  } catch (cause) {
+    // Not a failure of the API, and a new try would fail the same way: its own kind.
+    throw new ApiError({ kind: 'configuration' }, cause);
+  }
   return callApi(
     `/documents/${docId}/versions/${verId}/approve`,
     {
@@ -145,7 +153,7 @@ export function approveVersion(
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
-        'X-Antiforgery-Token': getAntiforgeryToken(),
+        'X-Antiforgery-Token': token,
       },
       body: JSON.stringify(body),
     },

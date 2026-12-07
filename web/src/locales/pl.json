@@ -14,6 +14,7 @@
     "unavailable": "Usługa jest chwilowo niedostępna. Spróbuj ponownie za chwilę.",
     "network": "Brak połączenia z serwerem. Sprawdź sieć i spróbuj ponownie.",
     "antiforgery": "Strona jest nieaktualna: token zabezpieczający został odrzucony. Wczytaj stronę ponownie.",
+    "configuration": "Aplikacja nie jest jeszcze skonfigurowana do zatwierdzania wyników. Zatwierdzenie jest niedostępne.",
     "unexpected": "Nie udało się wczytać wyników. Spróbuj ponownie."
   },
   "conflict": {

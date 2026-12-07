@@ -418,6 +418,21 @@ describe('approval: other failures', () => {
     expect(mock.calls.approve).toBe(1);
   });
 
+  it('without an antiforgery token the message says the app is not set up, with no retry', async () => {
+    await renderLoadedScreen();
+    await makeApprovable();
+    vi.stubEnv('DEV', false);
+    try {
+      fireEvent.click(approveButton());
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('error.configuration'));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(screen.queryByRole('button', { name: t('error.retry') })).not.toBeInTheDocument();
+    expect(screen.queryByText(t('approve.done'))).not.toBeInTheDocument();
+    expect(mock.calls.approve).toBe(0);
+  });
+
   it('401 says the session expired', async () => {
     await renderLoadedScreen();
     await makeApprovable();

@@ -13,6 +13,7 @@ const FAILURE: Record<
   network: { text: 'approve.failed', retry: true },
   unexpected: { text: 'approve.failed', retry: true },
   antiforgery: { text: 'error.antiforgery', retry: false },
+  configuration: { text: 'error.configuration', retry: false },
   badRequest: { text: 'approve.invalid', retry: false },
   unauthorized: { text: 'error.unauthorized', retry: false },
   notFound: { text: 'error.notFound', retry: false },

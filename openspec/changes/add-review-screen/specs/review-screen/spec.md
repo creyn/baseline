@@ -39,7 +39,7 @@ Every row SHALL start accepted. The user SHALL be able to reject a row and accep
 
 ### Requirement: Correct a value
 
-The user SHALL be able to correct the value, unit, range and date of a row. A value SHALL accept a decimal comma and a decimal dot, with an optional `<` or `>`, and the printed words of a text result. A value that mixes other text into digits SHALL be refused with a message next to the field, and the approve button SHALL stay off while a field is in error. A corrected field SHALL be sent in `corrections` as typed, and an unchanged field SHALL NOT.
+The user SHALL be able to correct the value, unit, range and date of a row. A value SHALL accept a decimal comma and a decimal dot, with an optional `<` or `>`, and the printed words of a text result. A changed or entered value that mixes other text into digits SHALL be refused with a message next to the field, and the approve button SHALL stay off while a field is in error. A corrected field SHALL be sent in `corrections` as typed, and an unchanged field SHALL NOT.
 
 #### Scenario: A decimal comma
 

@@ -68,6 +68,7 @@ interface FieldIssue {
   message: string;
 }
 
+const RANGE_FIELDS: (keyof ResultFields)[] = ['rangeText', 'rangeLow', 'rangeHigh'];
 const noRange = { rangeText: '', rangeLow: '', rangeHigh: '' };
 
 // `before` is the extracted result of a row. A field the user did not change is not checked: what
@@ -76,6 +77,12 @@ const noRange = { rangeText: '', rangeLow: '', rangeHigh: '' };
 // A place has no `before`, so all its fields are checked.
 function fieldIssues(fields: ResultFields, before?: ResultFields): FieldIssue[] {
   const invalidRange = t('form.invalidRange');
+  // The range is one field to the user: when any of its three texts changed, all are checked.
+  const rangeChanged = !before || RANGE_FIELDS.some((key) => before[key] !== fields[key]);
+  const isChecked = (path: keyof ResultFields) => {
+    if (path === 'collectedAt' || !before) return true;
+    return RANGE_FIELDS.includes(path) ? rangeChanged : before[path] !== fields[path];
+  };
   const checks: [keyof ResultFields, boolean, string][] = [
     ['value', isValidValue(fields.value), t('form.invalidValue')],
     ['unit', isValidUnit(nullIfEmpty(fields.unit)), t('form.invalidUnit')],
@@ -86,7 +93,7 @@ function fieldIssues(fields: ResultFields, before?: ResultFields): FieldIssue[] 
     ['collectedAt', isValidDateText(fields.collectedAt), t('form.invalidDate')],
   ];
   return checks
-    .filter(([path, valid]) => !valid && (path === 'collectedAt' || before?.[path] !== fields[path]))
+    .filter(([path, valid]) => !valid && isChecked(path))
     .map(([path, , message]) => ({ path, message }));
 }
 
