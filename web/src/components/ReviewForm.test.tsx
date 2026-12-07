@@ -10,7 +10,7 @@ import {
   placeButton,
   placeSubject,
   renderLoadedScreen,
-  rowButton,
+  rowChoice,
   second,
   third,
   type,
@@ -57,7 +57,7 @@ describe('a value', () => {
     type(fieldOf(first.name, 'value'), '12,5,3');
     await waitFor(() => expect(approveButton()).toBeDisabled());
 
-    fireEvent.click(rowButton('row.reject', first));
+    fireEvent.click(rowChoice('row.reject', first));
     await waitFor(() => expect(approveButton()).toBeEnabled());
     expect(screen.queryByText(t('form.invalidValue'))).not.toBeInTheDocument();
   });
@@ -105,7 +105,7 @@ describe('a unit, a range and a date', () => {
     await renderLoadedScreen();
     fireEvent.click(placeButton('place.dismiss'));
 
-    fireEvent.click(rowButton('row.reject', third));
+    fireEvent.click(rowChoice('row.reject', third));
     await waitFor(() => expect(approveButton()).toBeEnabled());
     expect(screen.queryByText(t('form.dateNeeded'))).not.toBeInTheDocument();
   });
@@ -114,8 +114,66 @@ describe('a unit, a range and a date', () => {
     await renderLoadedScreen();
     await makeApprovable();
 
-    type(fieldOf(first.name, 'collectedAt'), '10.04.2026');
+    type(fieldOf(first.name, 'collectedAt'), '10/04/2026');
     expect(await screen.findByText(t('form.invalidDate'))).toBeInTheDocument();
+    expect(approveButton()).toBeDisabled();
+  });
+
+  it('a date can be typed with the day first, with or without a time', async () => {
+    await renderLoadedScreen();
+    await makeApprovable();
+
+    type(fieldOf(first.name, 'collectedAt'), '11.04.2026');
+    await waitFor(() => expect(approveButton()).toBeEnabled());
+    type(fieldOf(first.name, 'collectedAt'), '11.04.2026 08:15');
+    await waitFor(() => expect(approveButton()).toBeEnabled());
+    expect(screen.queryByText(t('form.invalidDate'))).not.toBeInTheDocument();
+  });
+
+  it('the format of the date is on the screen before typing, and linked to the field', async () => {
+    await renderLoadedScreen();
+    // One hint for the date of each result.
+    expect(screen.getAllByText(t('form.dateHint'))).toHaveLength(3);
+    expect(fieldOf(third.name, 'collectedAt')).toHaveAccessibleDescription(t('form.dateHint'));
+  });
+
+  it('an error of the date is read together with the hint', async () => {
+    await renderLoadedScreen();
+    type(fieldOf(first.name, 'collectedAt'), 'soon');
+    await screen.findByText(t('form.invalidDate'));
+    expect(fieldOf(first.name, 'collectedAt')).toHaveAccessibleDescription(
+      `${t('form.dateHint')} ${t('form.invalidDate')}`,
+    );
+  });
+});
+
+describe('only what the user changed is checked', () => {
+  // A titre is not a number, but it is what the laboratory printed.
+  it('a value that was extracted as it is does not block the approval', async () => {
+    mock.review.results[0]!.value = '1:160';
+    await renderLoadedScreen();
+    await makeApprovable();
+    expect(fieldOf(first.name, 'value')).toHaveValue('1:160');
+    expect(screen.queryByText(t('form.invalidValue'))).not.toBeInTheDocument();
+  });
+
+  it('changing that value to another titre is refused', async () => {
+    mock.review.results[0]!.value = '1:160';
+    await renderLoadedScreen();
+    await makeApprovable();
+
+    type(fieldOf(first.name, 'value'), '1:320');
+    expect(await screen.findByText(t('form.invalidValue'))).toBeInTheDocument();
+    expect(approveButton()).toBeDisabled();
+
+    // Back to what was extracted: nothing is changed, so nothing is checked.
+    type(fieldOf(first.name, 'value'), '1:160');
+    await waitFor(() => expect(approveButton()).toBeEnabled());
+  });
+
+  it('the date is always needed, even when nothing else is changed', async () => {
+    await renderLoadedScreen();
+    fireEvent.click(placeButton('place.dismiss'));
     expect(approveButton()).toBeDisabled();
   });
 });
@@ -162,7 +220,7 @@ describe('unread places', () => {
 
 describe('at least one accepted result', () => {
   async function rejectAll() {
-    for (const result of [first, second, third]) fireEvent.click(rowButton('row.reject', result));
+    for (const result of [first, second, third]) fireEvent.click(rowChoice('row.reject', result));
     fireEvent.click(placeButton('place.dismiss'));
   }
 
@@ -181,14 +239,14 @@ describe('at least one accepted result', () => {
     await rejectAll();
     await screen.findByText(t('approve.nothing'));
 
-    fireEvent.click(rowButton('row.accept', first));
+    fireEvent.click(rowChoice('row.accept', first));
     await waitFor(() => expect(approveButton()).toBeEnabled());
     expect(screen.queryByText(t('approve.nothing'))).not.toBeInTheDocument();
   });
 
   it('a result entered by hand counts as accepted', async () => {
     await renderLoadedScreen();
-    for (const result of [first, second, third]) fireEvent.click(rowButton('row.reject', result));
+    for (const result of [first, second, third]) fireEvent.click(rowChoice('row.reject', result));
     fireEvent.click(placeButton('place.enter'));
     type(fieldOf(placeSubject, 'name'), 'Witamina D');
     type(fieldOf(placeSubject, 'value'), '32');

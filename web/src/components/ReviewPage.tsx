@@ -123,13 +123,10 @@ export function ReviewPage({ review, readClosed = false, refetching = false }: R
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{t('review.title')}</h2>
-      <p>
-        <span data-testid="accepted-count">
-          {t('counts.accepted', { count: summary.accepted })}
-        </span>{' '}
-        <span data-testid="rejected-count">
-          {t('counts.rejected', { count: summary.rejected })}
-        </span>
+      {/* A polite live region: a screen reader says the new counts after each decision. */}
+      <p role="status">
+        <span>{t('counts.accepted', { count: summary.accepted })}</span>{' '}
+        <span>{t('counts.rejected', { count: summary.rejected })}</span>
       </p>
       {/* `FormProvider` lets the rows and the places reach the form without passing it down. */}
       <FormProvider {...form}>

@@ -52,8 +52,7 @@
     "flagDiffers": "Różni się od flagi z wydruku",
     "accept": "Przyjmij",
     "reject": "Odrzuć",
-    "accepted": "Przyjęty",
-    "rejected": "Odrzucony",
+    "decisionOf": "Decyzja: {name}",
     "page": "Strona {page}",
     "boxX": "Od lewej",
     "boxY": "Od góry",
@@ -69,26 +68,28 @@
     "name": "Nazwa",
     "value": "Wartość",
     "unit": "Jednostka",
-    "rangeText": "Zakres jak na wydruku",
-    "rangeLow": "Dolna granica zakresu",
-    "rangeHigh": "Górna granica zakresu",
-    "collectedAt": "Data pobrania"
+    "rangeText": "Zakres z wydruku",
+    "rangeLow": "Dolna granica",
+    "rangeHigh": "Górna granica",
+    "collectedAt": "Data pobrania",
+    "withSubject": "{field}: {subject}"
   },
   "form": {
     "invalidName": "Podaj nazwę.",
     "invalidValue": "Podaj liczbę (przecinek lub kropka), liczbę z < lub > albo opis słowny.",
     "invalidUnit": "Jednostka nie może być pusta. Usuń ją całkiem, jeśli jej nie ma.",
     "invalidRange": "Granice zakresu muszą być liczbami, a opis nie może być pusty.",
-    "invalidDate": "Podaj datę jako RRRR-MM-DD albo RRRR-MM-DD GG:MM.",
+    "invalidDate": "Podaj datę jako RRRR-MM-DD albo DD.MM.RRRR, z godziną GG:MM lub bez.",
+    "dateHint": "Format: RRRR-MM-DD lub DD.MM.RRRR, po spacji można dodać godzinę GG:MM.",
     "dateNeeded": "Podaj datę pobrania albo odrzuć wiersz."
   },
   "place": {
     "open": "Do rozstrzygnięcia",
     "entered": "Wpisany ręcznie",
     "dismissed": "Pominięte",
-    "enter": "Wpisz ręcznie",
-    "dismiss": "Pomiń",
-    "reopen": "Cofnij",
+    "enter": "Wpisz ręcznie: {subject}",
+    "dismiss": "Pomiń: {subject}",
+    "reopen": "Cofnij: {subject}",
     "openCount": "Nierozstrzygnięte miejsca: {count}. Wpisz wynik albo pomiń miejsce."
   },
   "approve": {

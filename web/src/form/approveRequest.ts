@@ -7,7 +7,7 @@ import type {
   ReviewResponse,
   ReviewResult,
 } from '../api/schemas';
-import { instantOf } from './collectedAt';
+import { instantOf, normalizeDateText, offsetOf } from './collectedAt';
 import {
   nullIfEmpty,
   placeKey,
@@ -22,7 +22,11 @@ import {
 
 // Only the fields the user changed, so an unchanged field is never sent (screen spec). The
 // extracted result is the reference: `rowDefaults` is what the row showed before any change.
-function correctionOf(result: ReviewResult, row: RowValues): Correction | null {
+function correctionOf(
+  result: ReviewResult,
+  row: RowValues,
+  documentOffset: string | undefined,
+): Correction | null {
   const before = rowDefaults(result);
   const correction: Correction = { resultId: result.id };
 
@@ -35,19 +39,27 @@ function correctionOf(result: ReviewResult, row: RowValues): Correction | null {
   ) {
     correction.range = rangeOf(row);
   }
-  if (row.collectedAt !== before.collectedAt) Object.assign(correction, instantOf(row.collectedAt));
+  // The date keeps the offset of the original, or the document's when the result had no date.
+  if (normalizeDateText(row.collectedAt) !== before.collectedAt) {
+    const offset = result.collectedAt === null ? documentOffset : offsetOf(result.collectedAt);
+    Object.assign(correction, instantOf(row.collectedAt, offset));
+  }
 
   return Object.keys(correction).length > 1 ? correction : null;
 }
 
-function enteredOf(ordinal: number, place: PlaceValues): EnteredResult {
+function enteredOf(
+  ordinal: number,
+  place: PlaceValues,
+  documentOffset: string | undefined,
+): EnteredResult {
   return {
     unreadOrdinal: ordinal,
     name: place.name,
     value: place.value,
     unit: nullIfEmpty(place.unit),
     range: rangeOf(place),
-    ...instantOf(place.collectedAt),
+    ...instantOf(place.collectedAt, documentOffset),
   };
 }
 
@@ -57,6 +69,9 @@ function enteredOf(ordinal: number, place: PlaceValues): EnteredResult {
 // `review` is the list of what exists; stale keys in the form are ignored.
 export function buildApproveRequest(review: ReviewResponse, values: FormValues): ApproveRequest {
   const { accepted, rejected } = splitResults(review, values);
+  // The offset of the document: the first result that has a date. Without one, the browser's.
+  const firstDate = review.results.find((result) => result.collectedAt !== null)?.collectedAt;
+  const documentOffset = firstDate ? offsetOf(firstDate) : undefined;
   const places = review.unread.map((place) => ({
     ordinal: place.ordinal,
     values: values.places[placeKey(place.ordinal)],
@@ -66,12 +81,12 @@ export function buildApproveRequest(review: ReviewResponse, values: FormValues):
     rowVersion: review.rowVersion,
     corrections: accepted.flatMap((result) => {
       const row = values.rows[result.id];
-      const correction = row && correctionOf(result, row);
+      const correction = row && correctionOf(result, row, documentOffset);
       return correction ? [correction] : [];
     }),
     rejected: rejected.map((r) => r.id),
     entered: places.flatMap(({ ordinal, values: place }) =>
-      place?.state === 'entered' ? [enteredOf(ordinal, place)] : [],
+      place?.state === 'entered' ? [enteredOf(ordinal, place, documentOffset)] : [],
     ),
     dismissed: places
       .filter(({ values: place }) => place?.state === 'dismissed')

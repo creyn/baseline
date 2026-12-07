@@ -16,7 +16,7 @@ import {
   makeApprovable,
   placeButton,
   renderLoadedScreen,
-  rowButton,
+  rowChoice,
   second,
   third,
   type,
@@ -37,7 +37,7 @@ describe('approval: the request', () => {
     await renderLoadedScreen();
     await makeApprovable();
     type(fieldOf(first.name, 'value'), '19,5');
-    fireEvent.click(rowButton('row.reject', second));
+    fireEvent.click(rowChoice('row.reject', second));
 
     fireEvent.click(approveButton());
     expect(await screen.findByText(t('approve.done'))).toBeInTheDocument();
@@ -141,7 +141,7 @@ describe('approval: a 409', () => {
     await renderLoadedScreen();
     await makeApprovable();
     type(fieldOf(second.name, 'value'), '99');
-    fireEvent.click(rowButton('row.reject', first));
+    fireEvent.click(rowChoice('row.reject', first));
     // Changed meanwhile: the first result is gone, and the rowVersion is new.
     mock.review.results.shift();
     mock.changeRowVersion();

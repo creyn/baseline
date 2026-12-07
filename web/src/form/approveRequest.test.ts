@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApproveRequest, type InvalidApprovalProblem, type ReviewResult } from '../api/schemas';
 import { reviewResponse } from '../fixtures/reviewResponse';
 import { buildApproveRequest, serverFieldErrors } from './approveRequest';
@@ -178,5 +178,76 @@ describe('serverFieldErrors', () => {
       request,
     );
     expect(errors).toEqual([]);
+  });
+});
+
+describe('the offset of a date', () => {
+  // The browser is in London, the documents come from Warsaw.
+  const before = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = 'Europe/London';
+  });
+  afterAll(() => {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  });
+
+  const dateOf = (request: ReturnType<typeof buildApproveRequest>, id: string) =>
+    request.corrections.find((c) => c.resultId === id)?.collectedAt;
+
+  it('a corrected date keeps the offset of the original, summer or winter', () => {
+    const winter = structuredClone(reviewResponse);
+    winter.results[1]!.collectedAt = '2026-01-10T07:25:00+01:00';
+    const request = buildApproveRequest(
+      winter,
+      formWith((values) => {
+        dated(values);
+        values.rows[first.id]!.collectedAt = '11.04.2026 08:00';
+        values.rows[second.id]!.collectedAt = '2026-01-11 08:00';
+      }),
+    );
+    expect(dateOf(request, first.id)).toBe('2026-04-11T08:00:00+02:00');
+    expect(dateOf(request, second.id)).toBe('2026-01-11T08:00:00+01:00');
+  });
+
+  it('the same date written another way is not a correction', () => {
+    const request = buildApproveRequest(
+      reviewResponse,
+      formWith((values) => {
+        dated(values);
+        values.rows[first.id]!.collectedAt = '10.04.2026 07:25';
+      }),
+    );
+    expect(request.corrections.map((c) => c.resultId)).toEqual([third.id]);
+  });
+
+  it('a result without a date, and an entered result, take the offset of the document', () => {
+    const request = buildApproveRequest(
+      reviewResponse,
+      formWith((values) => {
+        dated(values);
+        Object.assign(values.places.p0!, {
+          state: 'entered',
+          name: 'Witamina D',
+          value: '32',
+          collectedAt: '2026-04-10 07:25',
+        });
+      }),
+    );
+    expect(dateOf(request, third.id)).toBe('2026-04-10T07:25:00+02:00');
+    expect(request.entered[0]?.collectedAt).toBe('2026-04-10T07:25:00+02:00');
+  });
+
+  it('when no result has a date, the browser offset is used', () => {
+    const undated = structuredClone(reviewResponse);
+    for (const result of undated.results) result.collectedAt = null;
+    const request = buildApproveRequest(
+      undated,
+      formWith((values) => {
+        for (const id of Object.keys(values.rows)) values.rows[id]!.collectedAt = '2026-04-10 07:25';
+        values.places.p0!.state = 'dismissed';
+      }),
+    );
+    expect(dateOf(request, first.id)).toBe('2026-04-10T07:25:00+01:00');
   });
 });

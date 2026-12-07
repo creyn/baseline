@@ -124,7 +124,11 @@ export function getReview(
 // The token for the antiforgery header (ADR-0013, point 1). The header name and where the UI
 // gets the token are placeholders, to check. This is the one place that knows the token: the
 // sign-in change replaces this fixed development value with the real one, held in memory only.
+// A production build has no token yet, so it refuses to send an approval instead of a fake one.
 export function getAntiforgeryToken(): string {
+  if (!import.meta.env.DEV) {
+    throw new Error('No antiforgery token: the sign-in change must provide it');
+  }
   return 'dev-antiforgery-token';
 }
 

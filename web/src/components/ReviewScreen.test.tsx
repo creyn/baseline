@@ -9,6 +9,7 @@ import { t, type TextKey } from '../i18n';
 import { mock } from '../mocks/mockApi';
 import { server } from '../mocks/server';
 import { renderWithClient } from '../test/renderWithClient';
+import { rowChoice } from '../test/reviewScreen';
 import { ReviewScreen } from './ReviewScreen';
 
 const { docId, verId } = reviewResponse;
@@ -29,7 +30,7 @@ describe('ReviewScreen: loading and success', () => {
 
     expect(await screen.findByRole('heading', { name: t('review.title') })).toBeInTheDocument();
     expect(screen.getAllByRole('rowheader')).toHaveLength(reviewResponse.results.length);
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(t('review.loading'))).not.toBeInTheDocument();
   });
 
   it('calls the review once, with the cookie only: no storage is touched', async () => {
@@ -185,6 +186,38 @@ describe('ReviewScreen: a 409 on the read', () => {
   });
 });
 
+// A read that is answered with a problem that a new read would not change: no retry button.
+describe('ReviewScreen: problems without a retry button', () => {
+  const problems: [string, number, object, TextKey][] = [
+    ['a malformed request', 400, { type: '/problems/invalid-request' }, 'error.badRequest'],
+    ['the antiforgery problem', 400, { type: '/problems/antiforgery-token' }, 'error.antiforgery'],
+    [
+      'a 422',
+      422,
+      {
+        type: '/problems/invalid-approval',
+        errors: [{ pointer: '/rejected', code: 'noAcceptedResult' }],
+      },
+      'error.unexpected',
+    ],
+  ];
+
+  it.each(problems)('%s shows its message and one call', async (_name, status, body, text) => {
+    server.use(
+      http.get('/api/documents/:docId/versions/:verId/review', () =>
+        HttpResponse.json(
+          { title: 'Problem', status, ...body },
+          { status, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    renderScreen();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t(text));
+    expect(screen.queryByRole('button', { name: t('error.retry') })).not.toBeInTheDocument();
+    expect(mock.calls.getReview).toBe(0); // the override answers, not the mock
+  });
+});
+
 describe('ReviewScreen: more cases', () => {
   it('a Retry-After above the cap is not waited for: the message shows at once', async () => {
     mock.fail('unavailable', { retryAfterSeconds: MAX_RETRY_AFTER_MS / 1000 + 1 });
@@ -231,9 +264,7 @@ describe('ReviewScreen: more cases', () => {
     await screen.findByRole('heading', { name: t('review.title') });
 
     // Reject a row, so there is a change that must survive.
-    const reject = screen.getByRole('button', {
-      name: `${t('row.reject')}: ${reviewResponse.results[0]?.name}`,
-    });
+    const reject = rowChoice('row.reject', reviewResponse.results[0]!);
     fireEvent.click(reject);
 
     mock.signOut();
@@ -241,6 +272,6 @@ describe('ReviewScreen: more cases', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(t('error.unauthorized'));
     expect(screen.getAllByRole('rowheader')).toHaveLength(reviewResponse.results.length);
-    expect(reject).toHaveAttribute('aria-pressed', 'true');
+    expect(reject).toBeChecked();
   });
 });

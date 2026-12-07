@@ -8,6 +8,11 @@ function flagText(flag: Flag): string {
   return flag === null ? t('flag.none') : t(`flag.${flag}`);
 }
 
+const DECISIONS: { decision: Decision; label: 'row.accept' | 'row.reject' }[] = [
+  { decision: 'accepted', label: 'row.accept' },
+  { decision: 'rejected', label: 'row.reject' },
+];
+
 interface ResultRowProps {
   result: ReviewResult;
 }
@@ -22,7 +27,7 @@ export function ResultRow({ result }: ResultRowProps) {
   const { bbox } = result;
 
   function decide(decision: Decision) {
-    // The buttons are not inputs, so the form is told the new value by hand. `shouldDirty`
+    // The radios are not registered inputs, so the form is told the new value by hand. `shouldDirty`
     // marks it as the user's change (a reload of the review keeps it). The decision decides
     // whether the other fields are checked, so the whole row is validated again.
     setValue(`${prefix}.decision`, decision, { shouldDirty: true });
@@ -42,9 +47,9 @@ export function ResultRow({ result }: ResultRowProps) {
         <TextField prefix={prefix} field="unit" subject={result.name} />
       </td>
       <td>
-        <TextField prefix={prefix} field="rangeText" subject={result.name} />
-        <TextField prefix={prefix} field="rangeLow" subject={result.name} />
-        <TextField prefix={prefix} field="rangeHigh" subject={result.name} />
+        <TextField prefix={prefix} field="rangeText" subject={result.name} visibleLabel />
+        <TextField prefix={prefix} field="rangeLow" subject={result.name} visibleLabel />
+        <TextField prefix={prefix} field="rangeHigh" subject={result.name} visibleLabel />
       </td>
       <td>{result.flag === null ? null : flagText(result.flag)}</td>
       <td>
@@ -73,23 +78,21 @@ export function ResultRow({ result }: ResultRowProps) {
         {row?.decision === 'accepted' && row.collectedAt === '' && <p>{t('form.dateNeeded')}</p>}
       </td>
       <td>
-        <p>{row?.decision === 'rejected' ? t('row.rejected') : t('row.accepted')}</p>
-        <button
-          type="button"
-          aria-pressed={row?.decision !== 'rejected'}
-          aria-label={`${t('row.accept')}: ${result.name}`}
-          onClick={() => decide('accepted')}
-        >
-          {t('row.accept')}
-        </button>
-        <button
-          type="button"
-          aria-pressed={row?.decision === 'rejected'}
-          aria-label={`${t('row.reject')}: ${result.name}`}
-          onClick={() => decide('rejected')}
-        >
-          {t('row.reject')}
-        </button>
+        {/* Two radios, so the screen reader says which is chosen and that only one can be. */}
+        <fieldset>
+          <legend>{t('row.decisionOf', { name: result.name })}</legend>
+          {DECISIONS.map(({ decision, label }) => (
+            <label key={decision}>
+              <input
+                type="radio"
+                name={`decision-${result.id}`}
+                checked={(row?.decision ?? 'accepted') === decision}
+                onChange={() => decide(decision)}
+              />
+              {t(label)}
+            </label>
+          ))}
+        </fieldset>
       </td>
     </tr>
   );

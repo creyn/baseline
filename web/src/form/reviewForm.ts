@@ -70,9 +70,13 @@ interface FieldIssue {
 
 const noRange = { rangeText: '', rangeLow: '', rangeHigh: '' };
 
-function fieldIssues(fields: ResultFields): FieldIssue[] {
+// `before` is the extracted result of a row. A field the user did not change is not checked: what
+// the extraction read is not the user's input (a titre such as 1:160 must not block the approval
+// of a row that was not touched). The date is always checked, because the approval needs one.
+// A place has no `before`, so all its fields are checked.
+function fieldIssues(fields: ResultFields, before?: ResultFields): FieldIssue[] {
   const invalidRange = t('form.invalidRange');
-  const checks: [string, boolean, string][] = [
+  const checks: [keyof ResultFields, boolean, string][] = [
     ['value', isValidValue(fields.value), t('form.invalidValue')],
     ['unit', isValidUnit(nullIfEmpty(fields.unit)), t('form.invalidUnit')],
     // Each part of the range is checked alone, so its error lands on the field that is wrong.
@@ -81,7 +85,9 @@ function fieldIssues(fields: ResultFields): FieldIssue[] {
     ['rangeHigh', isValidRange(rangeOf({ ...noRange, rangeHigh: fields.rangeHigh })), invalidRange],
     ['collectedAt', isValidDateText(fields.collectedAt), t('form.invalidDate')],
   ];
-  return checks.filter(([, valid]) => !valid).map(([path, , message]) => ({ path, message }));
+  return checks
+    .filter(([path, valid]) => !valid && (path === 'collectedAt' || before?.[path] !== fields[path]))
+    .map(([path, , message]) => ({ path, message }));
 }
 
 // Adds issues to the result of a check. Each `path` names a field, and react-hook-form shows the
@@ -94,10 +100,14 @@ function report(ctx: z.core.ParsePayload, issues: FieldIssue[]) {
 
 // A zod schema describes the shape of the form and its rules. A rejected row, and a place that
 // is not entered, are not checked: nothing of them is sent.
-const rowSchema = z
-  .object({ decision: z.enum(['accepted', 'rejected']), ...resultFields })
-  .check((ctx) => {
-    if (ctx.value.decision === 'accepted') report(ctx, fieldIssues(ctx.value));
+const rowShape = z.object({ decision: z.enum(['accepted', 'rejected']), ...resultFields });
+
+// The schema of the row of one result: its checks compare the fields with the extracted result.
+const rowSchemaOf = (result: ReviewResult) =>
+  rowShape.check((ctx) => {
+    if (ctx.value.decision === 'accepted') {
+      report(ctx, fieldIssues(ctx.value, rowDefaults(result)));
+    }
   });
 
 const placeSchema = z
@@ -109,7 +119,7 @@ const placeSchema = z
     report(ctx, [...nameIssue, ...fieldIssues(ctx.value)]);
   });
 
-export type RowValues = z.infer<typeof rowSchema>;
+export type RowValues = z.infer<typeof rowShape>;
 export type PlaceValues = z.infer<typeof placeSchema>;
 export interface FormValues {
   /** Rows by result id, so a reloaded review finds the row of each result that still exists. */
@@ -124,7 +134,9 @@ export interface FormValues {
 // reaches the request.
 export function formSchemaOf(review: ReviewResponse) {
   return z.object({
-    rows: z.object(Object.fromEntries(review.results.map((result) => [result.id, rowSchema]))),
+    rows: z.object(
+      Object.fromEntries(review.results.map((result) => [result.id, rowSchemaOf(result)])),
+    ),
     places: z.object(
       Object.fromEntries(review.unread.map((place) => [placeKey(place.ordinal), placeSchema])),
     ),

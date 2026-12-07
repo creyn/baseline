@@ -62,15 +62,15 @@ function UnreadItem({ place }: { place: UnreadPlace }) {
       {state === 'open' ? (
         <>
           <button type="button" onClick={() => choose('entered')}>
-            {`${t('place.enter')}: ${subject}`}
+            {t('place.enter', { subject })}
           </button>
           <button type="button" onClick={() => choose('dismissed')}>
-            {`${t('place.dismiss')}: ${subject}`}
+            {t('place.dismiss', { subject })}
           </button>
         </>
       ) : (
         <button type="button" onClick={() => choose('open')}>
-          {`${t('place.reopen')}: ${subject}`}
+          {t('place.reopen', { subject })}
         </button>
       )}
     </li>
