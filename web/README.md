@@ -2,7 +2,7 @@
 
 The UI of Baseline: TypeScript and React 19, built with Vite ([ADR-0002](../docs/adr/0002-languages-dotnet-python-and-typescript.md)). The API serves the build output from the same domain and the UI calls it with the session cookie only, with no tokens in the browser ([ADR-0010](../docs/adr/0010-identity-users-and-consent.md)).
 
-Today it reads the review of one version from the API with TanStack Query and shows its results list, with loading, error, retry and 409 states. There is no real API yet: `npm run dev` answers every call with a mock (MSW), built from the contract examples. There is no correction form and no approval yet.
+Today it reads the review of one version from the API with TanStack Query and shows its results list in a correction form (react-hook-form with zod), and approves it with a mutation. It has loading, error, retry and 409 and 422 states. There is no real API yet: `npm run dev` answers every call with a mock (MSW), built from the contract examples.
 
 The only screen is `/documents/{docId}/versions/{verId}/review`. With `npm run dev`, open the example version (fictional data):
 
@@ -40,4 +40,5 @@ CI runs the same steps in the `web` job.
 - **Polish text lives only in [src/locales/pl.json](src/locales/pl.json).** Components read it through `t('key')` from [src/i18n.ts](src/i18n.ts), and a wrong key fails the typecheck. Code, comments and tests are in English.
 - **Exact versions.** Dependencies are pinned without ranges and `package-lock.json` is committed.
 - **TypeScript is held below 6.1** because typescript-eslint does not support a newer version yet (to check when updating).
+- **The antiforgery token** is a fixed development value from `getAntiforgeryToken` in [src/api/client.ts](src/api/client.ts). The header name and the source of the token are placeholders (to check); the sign-in change replaces it.
 - **No real data.** Tests use fictional data only.

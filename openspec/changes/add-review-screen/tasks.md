@@ -27,16 +27,16 @@
 
 - [x] 4.1 The route (`docId` and `verId` from the URL) and TanStack Query: `getReview` with loading, error and retry states (401, 404, 503, a network error)
 - [x] 4.2 MSW handlers from the examples, with an in-memory `rowVersion` and the same answers as the contract (200, 409, 422)
-- [ ] 4.3 `approve` mutation: one call at a time, the antiforgery header, one automatic retry after a 500 or 503, a retry after a lost response, the 409 handling of the screen spec
-- [ ] 4.4 Retry of failed calls (one rule, starting values): the review call after a 500 or 503 at most 2 times (3 tries in all); the approval once, automatically, after a 500 or 503; both honour `Retry-After`; then a message with a retry button. The review call is done; the approval comes with 4.3
+- [x] 4.3 `approve` mutation: one call at a time, the antiforgery header, one automatic retry after a 500 or 503, a retry after a lost response, the 409 handling of the screen spec
+- [x] 4.4 Retry of failed calls (one rule, starting values): the review call after a 500 or 503 at most 2 times (3 tries in all); the approval once, automatically, after a 500 or 503; both honour `Retry-After`; then a message with a retry button. The review call is done; the approval comes with 4.3
 - [x] 4.5 The mock answers 400 for a missing antiforgery token or a malformed request, and 500 on demand
 
 ## 5. Correction form
 
-- [ ] 5.1 react-hook-form with zod: value, unit, range and date of a row; decimal comma and dot both accepted
-- [ ] 5.2 Unread places: enter a result by hand, or dismiss the place
-- [ ] 5.3 The approve button: off with no accepted result, with an open place, with a field in error, while a call runs, or when a later read failed with a 409 other than `PendingReview` (the page stays mounted then)
-- [ ] 5.4 "Nothing to approve" state when every row is rejected, with the choices to delete or reprocess shown as disabled (U8 and U9 are later)
+- [x] 5.1 react-hook-form with zod: value, unit, range and date of a row; decimal comma and dot both accepted
+- [x] 5.2 Unread places: enter a result by hand, or dismiss the place
+- [x] 5.3 The approve button: off with no accepted result, with an open place, with a field in error, while a call runs, or when a later read failed with a 409 other than `PendingReview` (the page stays mounted then)
+- [x] 5.4 "Nothing to approve" state when every row is rejected, with the choices to delete or reprocess shown as disabled (U8 and U9 are later)
 
 ## 6. Flow tests
 

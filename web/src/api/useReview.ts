@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getReview } from './client';
-import { reviewRetryDelay, shouldRetryReview } from './retry';
+import { retryDelay, shouldRetryReview } from './retry';
 
 // The query key names the data in the cache. A key that holds the ids keeps the reviews of two
 // versions apart.
@@ -14,11 +14,11 @@ export function useReview(docId: string, verId: string) {
     // `signal` aborts the request when nobody needs the answer any more.
     queryFn: ({ signal }) => getReview(docId, verId, signal),
     retry: shouldRetryReview,
-    retryDelay: reviewRetryDelay,
+    retryDelay,
     // By default a query pauses while the browser is offline, so the screen would load forever.
     // 'always' makes it run, so offline gives the network error and its retry button.
     networkMode: 'always',
-    // The user will edit this data (the form comes next), so it must not change under them.
+    // The user edits this data in the form, so it must not change under them.
     // Data that never goes stale is not read again by itself (focus, remount, reconnect).
     // A 409 reloads it on purpose.
     staleTime: Infinity,

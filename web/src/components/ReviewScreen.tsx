@@ -1,3 +1,4 @@
+import { conflictStatusOf } from '../api/client';
 import { useReview } from '../api/useReview';
 import { t } from '../i18n';
 import { ReviewError } from './ReviewError';
@@ -14,12 +15,20 @@ export function ReviewScreen({ docId, verId }: ReviewScreenProps) {
   const retry = () => void review.refetch();
 
   // Data comes first: when a later read fails, the page stays mounted with the error next to it,
-  // so what the user has changed in it is not lost.
+  // so what the user has changed in it is not lost. A 409 other than `PendingReview` means the
+  // version can no longer be approved, so the page is told to switch the approval off.
   if (review.data) {
+    const status = conflictStatusOf(review.error);
+    const readClosed = status !== undefined && status !== 'PendingReview';
     return (
       <>
         {review.isError && <ReviewError error={review.error} onRetry={retry} />}
-        <ReviewPage review={review.data} />
+        <ReviewPage
+          key={verId}
+          review={review.data}
+          readClosed={readClosed}
+          refetching={review.isFetching}
+        />
       </>
     );
   }

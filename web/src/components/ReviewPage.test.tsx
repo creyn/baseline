@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import type { ReviewResponse, ReviewResult } from '../api/schemas';
 import { reviewResponse } from '../fixtures/reviewResponse';
 import { t } from '../i18n';
+import { renderWithClient } from '../test/renderWithClient';
+import { rowChoice } from '../test/reviewScreen';
 import { ReviewPage } from './ReviewPage';
 
 const [differing, same, lowConfidence] = reviewResponse.results as [
@@ -10,7 +12,7 @@ const [differing, same, lowConfidence] = reviewResponse.results as [
   ReviewResult,
 ];
 
-function rowOf(result: ReviewResult): HTMLElement {
+function rowOf(result: { name: string }): HTMLElement {
   const header = screen
     .getAllByRole('rowheader')
     .find((h) => h.textContent?.startsWith(result.name));
@@ -20,26 +22,34 @@ function rowOf(result: ReviewResult): HTMLElement {
 }
 
 function renderPage(review: ReviewResponse = reviewResponse) {
-  render(<ReviewPage review={review} />);
+  renderWithClient(<ReviewPage review={review} />);
 }
 
+// The input of one field of a result, found by its label.
+function fieldOf(result: { name: string }, field: string): HTMLElement {
+  const name = t('field.withSubject', { field, subject: result.name });
+  return within(rowOf(result)).getByRole('textbox', { name });
+}
+
+// The two counts are in one status region. Each is found by its text.
 function counts() {
-  return {
-    accepted: screen.getByTestId('accepted-count').textContent,
-    rejected: screen.getByTestId('rejected-count').textContent,
-  };
+  const status = within(screen.getByRole('status'));
+  const read = (key: 'counts.accepted' | 'counts.rejected') =>
+    [0, 1, 2, 3].map((count) => t(key, { count })).find((text) => status.queryByText(text));
+  return { accepted: read('counts.accepted'), rejected: read('counts.rejected') };
 }
 
 describe('ReviewPage', () => {
   it('shows a row for each result with its fields', () => {
     renderPage();
-    expect(screen.getAllByRole('columnheader')).toHaveLength(8);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(9);
     expect(screen.getAllByRole('rowheader')).toHaveLength(reviewResponse.results.length);
 
     const row = within(rowOf(same));
-    expect(row.getByRole('cell', { name: same.value })).toBeInTheDocument();
-    expect(row.getByRole('cell', { name: same.unit ?? '' })).toBeInTheDocument();
-    expect(row.getByRole('cell', { name: same.range.text ?? '' })).toBeInTheDocument();
+    expect(fieldOf(same, t('field.value'))).toHaveValue(same.value);
+    expect(fieldOf(same, t('field.unit'))).toHaveValue(same.unit);
+    expect(fieldOf(same, t('field.rangeText'))).toHaveValue(same.range.text);
+    expect(fieldOf(same, t('field.collectedAt'))).toHaveValue('2026-04-10 07:25');
     expect(row.getByRole('cell', { name: t('flag.L') })).toBeInTheDocument();
     expect(row.getByText(t('row.page', { page: same.page }))).toBeInTheDocument();
     expect(row.getByText(String(same.bbox.y))).toBeInTheDocument();
@@ -54,9 +64,10 @@ describe('ReviewPage', () => {
       computedFlag: null,
     };
     renderPage({ ...reviewResponse, results: [bare] });
+    // The unit is an empty field. The cells of the printed and the computed flag are empty.
+    expect(fieldOf(bare, t('field.unit'))).toHaveValue('');
     const cells = within(rowOf(bare)).getAllByRole('cell');
     // value, unit, range, printed flag, computed flag
-    expect(cells[1]).toBeEmptyDOMElement();
     expect(cells[3]).toBeEmptyDOMElement();
     expect(cells[4]).toBeEmptyDOMElement();
     expect(screen.queryByText(/null/i)).not.toBeInTheDocument();
@@ -84,33 +95,48 @@ describe('ReviewPage', () => {
       rejected: t('counts.rejected', { count: 0 }),
     });
     for (const result of reviewResponse.results) {
-      expect(
-        screen.getByRole('button', { name: `${t('row.accept')}: ${result.name}` }),
-      ).toHaveAttribute('aria-pressed', 'true');
+      expect(rowChoice('row.accept', result)).toBeChecked();
+      expect(rowChoice('row.reject', result)).not.toBeChecked();
     }
   });
 
   it('rejects a row and accepts it again, with the counts and the state as text', () => {
     renderPage();
-    const reject = screen.getByRole('button', { name: `${t('row.reject')}: ${same.name}` });
-    const accept = screen.getByRole('button', { name: `${t('row.accept')}: ${same.name}` });
+    const reject = rowChoice('row.reject', same);
+    const accept = rowChoice('row.accept', same);
 
     fireEvent.click(reject);
     expect(counts()).toEqual({
       accepted: t('counts.accepted', { count: 2 }),
       rejected: t('counts.rejected', { count: 1 }),
     });
-    expect(reject).toHaveAttribute('aria-pressed', 'true');
-    expect(accept).toHaveAttribute('aria-pressed', 'false');
-    expect(within(rowOf(same)).getByText(t('row.rejected'))).toBeInTheDocument();
-    expect(within(rowOf(differing)).getByText(t('row.accepted'))).toBeInTheDocument();
+    expect(reject).toBeChecked();
+    expect(accept).not.toBeChecked();
+    expect(rowChoice('row.accept', differing)).toBeChecked();
 
     fireEvent.click(accept);
     expect(counts()).toEqual({
       accepted: t('counts.accepted', { count: 3 }),
       rejected: t('counts.rejected', { count: 0 }),
     });
-    expect(within(rowOf(same)).getByText(t('row.accepted'))).toBeInTheDocument();
+    expect(accept).toBeChecked();
+  });
+
+  it('shows the name of each range field next to it, and ties it to the input', () => {
+    renderPage();
+    const row = within(rowOf(same));
+    for (const field of ['rangeText', 'rangeLow', 'rangeHigh'] as const) {
+      const label = row.getByText(t(`field.${field}`));
+      const input = fieldOf(same, t(`field.${field}`));
+      expect(label).toHaveAttribute('for', input.id);
+    }
+    expect(screen.getAllByText(t('field.rangeLow'))).toHaveLength(reviewResponse.results.length);
+  });
+
+  it('gives each row a group of two radios, named by the result', () => {
+    renderPage();
+    expect(screen.getAllByRole('group')).toHaveLength(reviewResponse.results.length);
+    expect(screen.getAllByRole('radio')).toHaveLength(reviewResponse.results.length * 2);
   });
 
   it('lists the unread places with their page', () => {

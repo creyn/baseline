@@ -1,15 +1,13 @@
 import type { ReviewResult } from '../api/schemas';
 import { t } from '../i18n';
-import type { Decision } from './decision';
 import { ResultRow } from './ResultRow';
+import { DATE_HINT_ID } from './TextField';
 
 interface ResultsTableProps {
   results: ReviewResult[];
-  decisions: Record<string, Decision>;
-  onDecide: (id: string, decision: Decision) => void;
 }
 
-export function ResultsTable({ results, decisions, onDecide }: ResultsTableProps) {
+export function ResultsTable({ results }: ResultsTableProps) {
   return (
     <table>
       <caption>{t('table.caption')}</caption>
@@ -22,17 +20,16 @@ export function ResultsTable({ results, decisions, onDecide }: ResultsTableProps
           <th scope="col">{t('table.flag')}</th>
           <th scope="col">{t('table.computedFlag')}</th>
           <th scope="col">{t('table.source')}</th>
+          <th scope="col">
+            {t('table.collectedAt')}
+            <p id={DATE_HINT_ID}>{t('form.dateHint')}</p>
+          </th>
           <th scope="col">{t('table.decision')}</th>
         </tr>
       </thead>
       <tbody>
         {results.map((result) => (
-          <ResultRow
-            key={result.id}
-            result={result}
-            decision={decisions[result.id] ?? 'accepted'}
-            onDecide={onDecide}
-          />
+          <ResultRow key={result.id} result={result} />
         ))}
       </tbody>
     </table>
