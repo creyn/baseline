@@ -1,53 +1,8 @@
-import ts from 'typescript';
+import { findLiteralTexts } from './test/literalText';
 
-// ADR-0002, point 4: every text the user sees is in the locale file. This test reads every
-// component with the TypeScript compiler (so comments and code are not mistaken for text) and
-// fails on a literal text in the markup. Texts come from `t('key')`.
-
-/** The props whose value a user reads or hears. */
-const TEXT_PROPS = new Set(['aria-label', 'title', 'placeholder', 'alt']);
-
-const HAS_LETTER = /\p{L}/u;
-
-export interface Hit {
-  line: number;
-  what: string;
-}
-
-function isLiteral(node: ts.Node): node is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral {
-  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
-}
-
-/** Finds the literal texts in the markup of one source file. */
-export function findLiteralTexts(fileName: string, source: string): Hit[] {
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
-  const hits: Hit[] = [];
-  const add = (node: ts.Node, what: string) => {
-    const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
-    hits.push({ line: line + 1, what });
-  };
-
-  const visit = (node: ts.Node) => {
-    if (ts.isJsxText(node) && HAS_LETTER.test(node.text)) {
-      add(node, `text in the markup: ${JSON.stringify(node.text.trim())}`);
-    } else if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) {
-      // A string in braces between tags: {'text'}.
-      const inner = node.expression;
-      if (inner && (isLiteral(inner) || ts.isTemplateExpression(inner))) {
-        if (HAS_LETTER.test(inner.getText(file))) add(inner, 'string in braces in the markup');
-      }
-    } else if (ts.isJsxAttribute(node) && TEXT_PROPS.has(node.name.getText(file))) {
-      const value = node.initializer;
-      const inner = value && ts.isJsxExpression(value) ? value.expression : value;
-      if (inner && (isLiteral(inner) || ts.isTemplateExpression(inner))) {
-        add(node, `literal in the prop ${node.name.getText(file)}`);
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
-  return hits;
-}
+// ADR-0002, point 4: every text the user sees is in the locale file. This test scans every
+// component and fails on a literal text in the markup. Texts come from `t('key')`. What the
+// scanner reads, and what it does not, is in `src/test/literalText.ts` and the README.
 
 // Every component, except the tests and the test helpers.
 const sources = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx', '!./test/**'], {
@@ -67,30 +22,64 @@ describe('literal texts in components', () => {
     );
     expect(found).toEqual([]);
   });
+});
 
-  describe('the scanner', () => {
-    const scan = (code: string) => findLiteralTexts('x.tsx', code).map((hit) => hit.what);
+describe('the scanner', () => {
+  const scan = (code: string) => findLiteralTexts('x.tsx', code);
 
-    it('finds text in the markup, in braces and in the text props', () => {
-      expect(scan('const a = <p>Hello</p>;')).toHaveLength(1);
-      expect(scan("const a = <p>{'Hello'}</p>;")).toHaveLength(1);
-      expect(scan('const a = <input aria-label="Name" />;')).toHaveLength(1);
-      expect(scan("const a = <img alt={'Logo'} />;")).toHaveLength(1);
-      expect(scan('const a = <input placeholder={`Name`} title="x" />;')).toHaveLength(2);
-    });
+  it.each([
+    ['text in the markup', 'const a = <p>Hello</p>;'],
+    ['a string in braces', "const a = <p>{'Hello'}</p>;"],
+    ['a ternary', "const a = <p>{ok ? 'Yes' : t('a.b')}</p>;"],
+    ['an && branch', "const a = <p>{ok && 'Hello'}</p>;"],
+    ['an array', "const a = <p>{['Hello', 'World']}</p>;"],
+    ['a text prop', 'const a = <input aria-label="Name" />;'],
+    ['a template in a text prop', 'const a = <img alt={`Logo`} />;'],
+    ['a placeholder', "const a = <input placeholder={'Name'} />;"],
+    ['a title', 'const a = <p title="Hello" />;'],
+    ['a prop nobody listed', 'const a = <input aria-description="Hello" />;'],
+    ['the value of an input', 'const a = <input value="Hello" />;'],
+    ["a prop of the page's own component", 'const a = <Row subject="Hello" label={`Name`} />;'],
+    ['the head of a template', 'const a = <p title={`Hello ${n}`} />;'],
+    ['the tail of a template', 'const a = <p>{`${n} items`}</p>;'],
+    ['the middle of a template', 'const a = <p>{`${a} and ${b}`}</p>;'],
+    ['a literal after the key of t()', "const a = <p>{t('a.b', { name: 'Jan' })}</p>;"],
+    ['a literal inside a nested element', "const a = <p>{ok && <b title='Hello' />}</p>;"],
+  ])('finds %s', (_name, code) => {
+    expect(scan(code).length).toBeGreaterThan(0);
+  });
 
-    it('reports the line', () => {
-      const [hit] = findLiteralTexts('x.tsx', 'const a = (\n  <p>\n    Hello\n  </p>\n);');
-      expect(hit?.line).toBe(3);
-    });
+  it('reports each hit with its line', () => {
+    const hits = scan('const a = (\n  <p>\n    Hello\n  </p>\n);');
+    expect(hits.map((hit) => hit.line)).toEqual([3]);
+  });
 
-    it('accepts texts from t(), code, comments and marks without letters', () => {
-      expect(scan("const a = <p aria-label={t('a.b')}>{t('a.c')}</p>;")).toEqual([]);
-      expect(scan('const a = <p title={name}>{value} / {count}</p>;')).toEqual([]);
-      expect(scan('const a = <p>{/* Hello */}</p>;')).toEqual([]);
-      expect(scan("// Hello\nconst a = 'Hello';")).toEqual([]);
-      expect(scan('const a = <p>: , 12 %</p>;')).toEqual([]);
-      expect(scan('const a = <input type="text" name="decision" />;')).toEqual([]);
-    });
+  it('counts one hit for each literal', () => {
+    expect(scan("const a = <p>{['Hello', 'World']}</p>;")).toHaveLength(2);
+  });
+
+  it.each([
+    ['t() with a key', "const a = <p aria-label={t('a.b')}>{t('a.c')}</p>;"],
+    ['t() with a template key', 'const a = <p>{t(`place.${state ?? "open"}`)}</p>;'],
+    ['names and values from code', 'const a = <p title={name}>{value} / {count}</p>;'],
+    ['a comment in braces', 'const a = <p>{/* Hello */}</p>;'],
+    ['a comment and code outside the markup', "// Hello\nconst a = 'Hello';"],
+    ['marks without letters', 'const a = <p>: , 12 %</p>;'],
+    ['an empty alt', 'const a = <img alt="" />;'],
+    ['a template of placeholders only', 'const a = <p title={`${count}`} />;'],
+    ['a template with a long placeholder name', 'const a = <p title={`${someName}`} />;'],
+    ['an entity', 'const a = <p>&nbsp;&times;&#160;</p>;'],
+    ['a prop that is not text', 'const a = <input type="text" name="decision" role="group" />;'],
+    ['an id, a class and data', 'const a = <p id="x" className="big" data-test="Hello" key="k" />;'],
+    ['a handler', "const a = <button onClick={() => choose('entered')} />;"],
+    ['a comparison', "const a = <p>{row.decision === 'accepted' && t('a.b')}</p>;"],
+    ['a comparison with a default', "const a = <i checked={(row ?? 'accepted') === d} />;"],
+    ['the keys of our own TextField', 'const a = <TextField prefix={p} field="value" />;'],
+  ])('accepts %s', (_name, code) => {
+    expect(scan(code)).toEqual([]);
+  });
+
+  it('still finds a text next to an entity', () => {
+    expect(scan('const a = <p>&nbsp;Hello</p>;')).toHaveLength(1);
   });
 });

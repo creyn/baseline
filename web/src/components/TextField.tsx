@@ -39,7 +39,7 @@ export function TextField({ prefix, field, subject, visibleLabel = false }: Text
     void trigger(RANGE_KEYS.map((key) => `${prefix}.${key}` as FieldPath));
   const message = getFieldState(name, formState).error?.message;
   // The date has a format that cannot be guessed: the one hint, under the column header, is read
-  // with every date field of the table.
+  // with every date field, in the table and in the unread places (`ReviewPage` sets its id).
   const hintId = field === 'collectedAt' ? dateHintId : undefined;
   const describedBy = [hintId, message === undefined ? undefined : errorId]
     .filter((id) => id !== undefined)
