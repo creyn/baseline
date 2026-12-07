@@ -187,6 +187,26 @@ describe('approval: a 409', () => {
   });
 });
 
+describe('approval: a 409 Uploaded', () => {
+  it('offers a new read, and the approval is possible again once the version is ready', async () => {
+    await renderLoadedScreen();
+    await makeApprovable();
+    mock.setVersionStatus('Uploaded');
+
+    fireEvent.click(approveButton());
+    expect(await screen.findByText(t('conflict.uploaded'))).toBeInTheDocument();
+    expect(approveButton()).toBeDisabled();
+    const reads = mock.calls.getReview;
+
+    mock.setVersionStatus('PendingReview');
+    fireEvent.click(await screen.findByRole('button', { name: t('error.retry') }));
+    await waitFor(() => expect(mock.calls.getReview).toBe(reads + 1));
+    await waitFor(() => expect(approveButton()).toBeEnabled());
+    expect(screen.queryByText(t('conflict.uploaded'))).not.toBeInTheDocument();
+    expect(screen.getAllByRole('rowheader')).toHaveLength(3);
+  });
+});
+
 describe('approval: a 422', () => {
   it('shows the problem, puts the message next to its field and keeps the form', async () => {
     await renderLoadedScreen();

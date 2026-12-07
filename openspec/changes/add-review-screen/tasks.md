@@ -40,7 +40,7 @@
 
 ## 6. Flow tests
 
-- [x] 6.1 Open, correct one value, reject one row, approve: the request body equals the example shape
+- [x] 6.1 Open, correct one row, reject one row, approve: the request body equals the example shape
 - [x] 6.2 Approve with 409 `Approved`, 409 changed `rowVersion` (form kept), 409 `Superseded`
 - [x] 6.3 Approve with 422: the screen shows the problem and keeps the form
 - [x] 6.4 Loading, error and retry states of the review call

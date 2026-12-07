@@ -30,10 +30,12 @@ interface ApprovalFeedbackProps {
   onRetry: () => void;
   /** The retry button is off while a call runs, and whenever the approve button is off. */
   retryDisabled: boolean;
+  /** Reads the review again. Offered after a 409 `Uploaded`, which can change by itself. */
+  onReread: () => void;
 }
 
 // What the screen says after an approval that did not succeed.
-export function ApprovalFeedback({ error, onRetry, retryDisabled }: ApprovalFeedbackProps) {
+export function ApprovalFeedback({ error, onRetry, retryDisabled, onReread }: ApprovalFeedbackProps) {
   if (error === null) return null;
   const failure = failureOf(error);
 
@@ -41,11 +43,18 @@ export function ApprovalFeedback({ error, onRetry, retryDisabled }: ApprovalFeed
     case 'conflict':
       // The review is read again, and the form keeps what the user changed.
       return (
-        <p role="status">
-          {failure.conflict.versionStatus === 'PendingReview'
-            ? t('approve.changed')
-            : t(CONFLICT_MESSAGE[failure.conflict.versionStatus])}
-        </p>
+        <div role="status">
+          <p>
+            {failure.conflict.versionStatus === 'PendingReview'
+              ? t('approve.changed')
+              : t(CONFLICT_MESSAGE[failure.conflict.versionStatus])}
+          </p>
+          {failure.conflict.versionStatus === 'Uploaded' && (
+            <button type="button" onClick={onReread}>
+              {t('error.retry')}
+            </button>
+          )}
+        </div>
       );
     case 'rejected':
       // The fields the server named show their own message too (next to the field).
