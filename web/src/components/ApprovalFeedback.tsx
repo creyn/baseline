@@ -1,6 +1,6 @@
 import { failureOf, type ApiError, type ApiErrorKind } from '../api/client';
 import { t, type TextKey } from '../i18n';
-import { CONFLICT_MESSAGE } from './ReviewConflict';
+import { ReviewConflict } from './ReviewConflict';
 
 // The message of each failure that is not a 409 or a 422, and whether a retry can help.
 // A `Record` over the kinds makes TypeScript fail the build when a new kind has no message.
@@ -32,29 +32,34 @@ interface ApprovalFeedbackProps {
   retryDisabled: boolean;
   /** Reads the review again. Offered after a 409 `Uploaded`, which can change by itself. */
   onReread: () => void;
+  /** The review is being read, so its button is off. */
+  rereading: boolean;
 }
 
 // What the screen says after an approval that did not succeed.
-export function ApprovalFeedback({ error, onRetry, retryDisabled, onReread }: ApprovalFeedbackProps) {
+export function ApprovalFeedback({
+  error,
+  onRetry,
+  retryDisabled,
+  onReread,
+  rereading,
+}: ApprovalFeedbackProps) {
   if (error === null) return null;
   const failure = failureOf(error);
 
   switch (failure.kind) {
     case 'conflict':
-      // The review is read again, and the form keeps what the user changed.
-      return (
-        <div role="status">
-          <p>
-            {failure.conflict.versionStatus === 'PendingReview'
-              ? t('approve.changed')
-              : t(CONFLICT_MESSAGE[failure.conflict.versionStatus])}
-          </p>
-          {failure.conflict.versionStatus === 'Uploaded' && (
-            <button type="button" onClick={onReread}>
-              {t('error.retry')}
-            </button>
-          )}
-        </div>
+      // Still waiting for review: the review is read again, and the form keeps what the user
+      // changed. Any other status closes the approval, and the read button follows the same rule
+      // as on the read (a retry only where the status can change by itself).
+      return failure.conflict.versionStatus === 'PendingReview' ? (
+        <p role="status">{t('approve.changed')}</p>
+      ) : (
+        <ReviewConflict
+          conflict={failure.conflict}
+          onRetry={onReread}
+          retryDisabled={rereading}
+        />
       );
     case 'rejected':
       // The fields the server named show their own message too (next to the field).

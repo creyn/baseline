@@ -28,6 +28,7 @@ export function ReviewScreen({ docId, verId }: ReviewScreenProps) {
           review={review.data}
           readClosed={readClosed}
           refetching={review.isFetching}
+          onReread={retry}
         />
       </>
     );
