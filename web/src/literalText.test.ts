@@ -49,6 +49,15 @@ describe('the scanner', () => {
     expect(scan(code).length).toBeGreaterThan(0);
   });
 
+  it('finds the texts a switch returns, but not the case labels', () => {
+    const code =
+      "const a = <p>{(() => { switch (k) { case 'a': return 'Tak'; default: return 'Nie'; } })()}</p>;";
+    expect(scan(code).map((hit) => hit.what)).toEqual([
+      'literal text "Tak" in an expression',
+      'literal text "Nie" in an expression',
+    ]);
+  });
+
   it('reports each hit with its line', () => {
     const hits = scan('const a = (\n  <p>\n    Hello\n  </p>\n);');
     expect(hits.map((hit) => hit.line)).toEqual([3]);
@@ -71,7 +80,16 @@ describe('the scanner', () => {
     ['an entity', 'const a = <p>&nbsp;&times;&#160;</p>;'],
     ['a prop that is not text', 'const a = <input type="text" name="decision" role="group" />;'],
     ['an id, a class and data', 'const a = <p id="x" className="big" data-test="Hello" key="k" />;'],
-    ['a handler', "const a = <button onClick={() => choose('entered')} />;"],
+    ['aria-hidden', 'const a = <i aria-hidden="true" />;'],
+    ['aria-invalid', 'const a = <i aria-invalid={bad ? "true" : "false"} />;'],
+    ['aria-current', 'const a = <i aria-current="page" />;'],
+    ['aria-expanded', 'const a = <i aria-expanded="false" />;'],
+    ['aria-sort', 'const a = <i aria-sort="ascending" />;'],
+    ['style', "const a = <i style={{ display: 'none' }} />;"],
+    ['href, rel and target', 'const a = <a href="/x" rel="noreferrer" target="_blank" />;'],
+    ['a type cast', "const a = <p>{(x as 'accepted') === y && t('a.b')}</p>;"],
+    ['a type cast in a call', "const a = <p>{show(k as 'one' | 'two')}</p>;"],
+    ['a handler',"const a = <button onClick={() => choose('entered')} />;"],
     ['a comparison', "const a = <p>{row.decision === 'accepted' && t('a.b')}</p>;"],
     ['a comparison with a default', "const a = <i checked={(row ?? 'accepted') === d} />;"],
     ['the keys of our own TextField', 'const a = <TextField prefix={p} field="value" />;'],

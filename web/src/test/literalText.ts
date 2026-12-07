@@ -29,11 +29,23 @@ const NON_TEXT_PROPS = new Map<string, string>([
   ['aria-labelledby', 'element ids'],
   ['aria-controls', 'element ids'],
   ['aria-live', 'a mode of the live region'],
+  ['aria-hidden', 'a boolean'],
+  ['aria-invalid', 'a boolean'],
+  ['aria-current', 'a state keyword'],
+  ['aria-expanded', 'a boolean'],
+  ['aria-sort', 'a state keyword'],
+  ['style', 'CSS values'],
+  ['href', 'a URL'],
+  ['rel', 'a link relation'],
+  ['target', 'a link target'],
   ['field', 'the field key of our TextField'],
   ['prefix', 'the form path of our TextField'],
 ]);
 
-/** A handler runs code; the text it passes (a key, a state) is not shown. */
+/**
+ * A handler (`onClick`, `onChange`) is skipped, because it mostly passes keys and states. This is
+ * a gap: a handler can put text on the screen (`confirm('...')`, `setState('...')`).
+ */
 function isNonTextProp(name: string): boolean {
   return NON_TEXT_PROPS.has(name) || name.startsWith('data-') || /^on[A-Z]/.test(name);
 }
@@ -42,7 +54,7 @@ const HAS_LETTER = /\p{L}/u;
 const ENTITY = /&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/gi;
 
 /** True when the text has a letter. An HTML entity (`&nbsp;`, `&times;`) is not text. */
-export function hasLetter(text: string): boolean {
+function hasLetter(text: string): boolean {
   return HAS_LETTER.test(text.replace(ENTITY, ''));
 }
 
@@ -96,14 +108,21 @@ export function findLiteralTexts(fileName: string, source: string): Hit[] {
         check(node, (node as ts.TemplateLiteralLikeNode).text, 'in a template');
         return;
       }
-      // `t('key')` and `t(`key.${x}`)`: the first argument is a key, not a text.
+      // `t('key')` and `t(`key.${x}`)`: the first argument is a key, not a text. `t` is matched
+      // by its name only; components import it from `i18n`, and a local `t` would be trusted too.
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 't') {
         node.arguments.slice(1).forEach((argument) => visit(argument, true));
         return;
       }
       // `state === 'accepted'` compares; it shows nothing.
       if (ts.isBinaryExpression(node) && COMPARISONS.has(node.operatorToken.kind)) return;
-      if (ts.isCaseClause(node)) return;
+      // `case 'a':` compares, but the statements of the clause can return a text.
+      if (ts.isCaseClause(node)) {
+        node.statements.forEach((statement) => visit(statement, inCode));
+        return;
+      }
+      // A type, such as `as 'accepted'`, is not shown.
+      if (ts.isTypeNode(node)) return;
     }
     ts.forEachChild(node, (child) => visit(child, inCode || ts.isJsxExpression(node)));
   };
