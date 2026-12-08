@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { ReviewResponse, ReviewResult } from '../api/schemas';
 import { reviewResponse } from '../fixtures/reviewResponse';
@@ -22,7 +23,7 @@ function rowOf(result: { name: string }): HTMLElement {
 }
 
 function renderPage(review: ReviewResponse = reviewResponse) {
-  renderWithClient(<ReviewPage review={review} />);
+  renderWithClient(<ReviewPage review={review} onReread={vi.fn()} />);
 }
 
 // The input of one field of a result, found by its label.

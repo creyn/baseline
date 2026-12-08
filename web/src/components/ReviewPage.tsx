@@ -26,10 +26,17 @@ interface ReviewPageProps {
   readClosed?: boolean;
   /** The review is being read again, so the form is about to change under the user. */
   refetching?: boolean;
+  /** Reads the review again (the retry of the screen). */
+  onReread: () => void;
 }
 
 // The page of one version: the correction form and the approval.
-export function ReviewPage({ review, readClosed = false, refetching = false }: ReviewPageProps) {
+export function ReviewPage({
+  review,
+  readClosed = false,
+  refetching = false,
+  onReread,
+}: ReviewPageProps) {
   const headingId = useId();
   // The one hint of the date format: the table renders it, the date fields of the table and of
   // the unread places read it.
@@ -144,6 +151,12 @@ export function ReviewPage({ review, readClosed = false, refetching = false }: R
               error={approve.error}
               onRetry={() => void submit()}
               retryDisabled={!canApprove}
+              onReread={() => {
+                // Forget the 409, so the read decides whether the version can be approved now.
+                approve.reset();
+                onReread();
+              }}
+              rereading={refetching}
             />
             <button type="submit" disabled={!canApprove}>
               {sending ? t('approve.pending') : t('approve.button')}

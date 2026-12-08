@@ -40,14 +40,14 @@
 
 ## 6. Flow tests
 
-- [ ] 6.1 Open, correct one value, reject one row, approve: the request body equals the example shape
-- [ ] 6.2 Approve with 409 `Approved`, 409 changed `rowVersion` (form kept), 409 `Superseded`
-- [ ] 6.3 Approve with 422: the screen shows the problem and keeps the form
-- [ ] 6.4 Loading, error and retry states of the review call
-- [ ] 6.5 No second approval: a double click and a retry send one call each, and a success then 409 shows the approved state
-- [ ] 6.6 Unread places: approval blocked until entered or dismissed
-- [ ] 6.7 A 409 of every `versionStatus`, on the read and on the approval, as in the screen spec
-- [ ] 6.8 A 500 on the approval: one automatic retry, then the message with a retry button; a 400 for the antiforgery token shows its own message
+- [x] 6.1 Open, correct one row, reject one row, approve: the request body equals the example shape
+- [x] 6.2 Approve with 409 `Approved`, 409 changed `rowVersion` (form kept), 409 `Superseded`
+- [x] 6.3 Approve with 422: the screen shows the problem and keeps the form
+- [x] 6.4 Loading, error and retry states of the review call
+- [x] 6.5 No second approval: a double click and a retry send one call each, and a success then 409 shows the approved state
+- [x] 6.6 Unread places: approval blocked until entered or dismissed
+- [x] 6.7 A 409 of every `versionStatus`, on the read and on the approval, as in the screen spec
+- [x] 6.8 A 500 on the approval: one automatic retry, then the message with a retry button; a 400 for the antiforgery token shows its own message
 
 ## 7. After merge
 
