@@ -41,7 +41,20 @@ The review response SHALL carry a `rowVersion`, and the approval request SHALL c
 
 ### Requirement: 400 for a malformed request, 422 for a broken rule
 
-A request that fails the schema, has an unknown field or no `rowVersion`, or has a path identifier that is not a UUIDv7, SHALL get 400 `/problems/invalid-request`, and nothing is written. A well-formed request that breaks a rule of the review SHALL get 422 `/problems/invalid-approval`, with the codes and pointers of the [design](../../changes/archive/2026-12-08-add-review-screen/design.md), and nothing is written. A value text that is not a valid value is a rule (`invalidValue`), not a malformed request.
+A request that fails the schema, has an unknown field or no `rowVersion`, or has a path identifier that is not a UUIDv7, SHALL get 400 `/problems/invalid-request`, and nothing is written. A well-formed request that breaks a rule of the review SHALL get 422 `/problems/invalid-approval`, with the codes and pointers below, and nothing is written. A value text that is not a valid value is a rule (`invalidValue`), not a malformed request. A new code SHALL be added to this table before the API or the mock answers it.
+
+| Code | When | Pointer |
+|---|---|---|
+| `noAcceptedResult` | no result is left accepted and `entered` is empty | `/rejected` |
+| `unreadOpen` | an unread place is in neither `entered` nor `dismissed` | `/dismissed` |
+| `unreadUnknown` | an ordinal in `entered` or `dismissed` is not a place of this version | `/entered/{i}/unreadOrdinal` or `/dismissed/{i}` |
+| `resultUnknown` | a result id in `corrections` or `rejected` is not a result of this version | `/corrections/{i}/resultId` or `/rejected/{i}` |
+| `mappingUnknown` | a mapping's key matches no accepted or entered result of this version | `/mappings/{i}` |
+| `collectedAtMissing` | an accepted result has no `collectedAt` and no correction gives one | `/corrections` |
+| `invalidValue` | a value, unit or range text is not valid (empty, or other text mixed into digits) | `/corrections/{i}/value`, `/entered/{i}/value` (or `unit`, `range`) |
+| `duplicate` | the same place is entered twice, or both entered and dismissed; a result id is in `corrections` or in `rejected` twice, or both corrected and rejected; a mapping key repeats | the second occurrence: `/entered/{i}`, `/dismissed/{i}`, `/corrections/{i}`, `/rejected/{i}` or `/mappings/{i}` |
+
+`i` is the index in the array. A request can have several errors; the API lists all it finds.
 
 #### Scenario: A missing rowVersion
 
