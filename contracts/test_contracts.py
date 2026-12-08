@@ -498,6 +498,14 @@ class ApiContract(unittest.TestCase):
         codes = self.api['components']['schemas']['InvalidApprovalProblem']['properties']['errors']['items']['properties']['code']['enum']
         self.assertIn('mappingUnknown', codes)
 
+    def test_the_422_codes_are_the_table_of_the_living_spec(self):
+        codes = self.api['components']['schemas']['InvalidApprovalProblem']['properties']['errors']['items']['properties']['code']['enum']
+        spec = os.path.join(HERE, '..', 'openspec', 'specs', 'review-contract', 'spec.md')
+        with open(spec, encoding='utf-8') as f:
+            rows = [line for line in f if line.startswith('| `')]
+        table = [row.split('`')[1] for row in rows]
+        self.assertEqual(sorted(codes), sorted(table))
+
     def test_a_concrete_problem_fixes_its_status(self):
         comp = self.api['components']['schemas']
         for name, status in (('InvalidRequestProblem', 400), ('AntiforgeryProblem', 400),
