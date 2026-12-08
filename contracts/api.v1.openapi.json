@@ -961,7 +961,7 @@
         "additionalProperties": false
       },
       "InvalidApprovalProblem": {
-        "description": "422. The decision breaks a rule of the review. Nothing is written. The codes and pointers are in the design of add-review-screen.",
+        "description": "422. The decision breaks a rule of the review. Nothing is written. The codes and pointers are in the spec review-contract (openspec/specs/review-contract/spec.md).",
         "type": "object",
         "required": [
           "type",

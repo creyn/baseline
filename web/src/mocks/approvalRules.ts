@@ -11,7 +11,7 @@ const sameKey = (
   b: { name: string; material: string | null; condition: string | null },
 ) => a.name === b.name && a.material === b.material && a.condition === b.condition;
 
-// The rules of the review (design.md, "The 422 codes"). The request is already well formed.
+// The rules of the review (the 422 codes in openspec/specs/review-contract/spec.md). The request is already well formed.
 // Returns every error it finds, as the API does, with the JSON Pointer of the field.
 export function checkApproval(request: ApproveRequest, review: ReviewResponse): ApprovalError[] {
   const errors: ApprovalError[] = [];

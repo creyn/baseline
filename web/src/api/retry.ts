@@ -1,6 +1,6 @@
 import { failureOf, type ApiError } from './client';
 
-// The one retry rule of the review screen, for the read and the approval (design.md, "Retry").
+// The one retry rule of the review screen, for the read and the approval (spec review-screen, "Loading and error states").
 // Starting values.
 /** After a 500 or 503 the review call is tried again at most this many times (3 tries in all). */
 export const REVIEW_MAX_RETRIES = 2;

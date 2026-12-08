@@ -14,7 +14,7 @@ import { checkApproval } from './approvalRules';
 import { mock } from './mockApi';
 
 // The handlers answer like the API (under /api) in contracts/api.v1.openapi.json, with the same
-// codes and the same order of checks (design.md): 401, 400 antiforgery token, 400 invalid
+// codes and the same order of checks (spec review-contract): 401, 400 antiforgery token, 400 invalid
 // request, 404, 409, 422.
 
 type AnyProblem =
