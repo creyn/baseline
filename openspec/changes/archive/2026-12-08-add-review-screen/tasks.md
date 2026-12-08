@@ -51,6 +51,8 @@
 
 ## 7. After merge
 
+Tasks 7.1 to 7.3 and 8.1 stay open in this archive, the only archive with open tasks. They belong to later changes: 7.1 and 7.2 to the change that builds the API's review calls, 7.3 to the sign-in, 8.1 to the document page. Each of those changes copies its tasks into its own `tasks.md`; `docs/data-model.md` points here for 7.2.
+
 - [ ] 7.1 Update the approve line of the U3 diagram script (`tools/diagrams/steps.js`) in the change that builds the .NET calls: add the `/api` prefix on both paths; add `entered[]` and `dismissed[]`, `condition` in a correction, the antiforgery header, and in the 409 answer `versionStatus` instead of `status`; the GET answers 409 for a version that is not `PendingReview`; add the unread places to the read; add 400, 422 and 500; the read always returns `computedFlag` (the diagram computes it only when none is printed); the approval answer is `{ docId, verId, status }`; show the order of checks (401, 400, 404, 409, 422)
 - [ ] 7.2 Update `docs/data-model.md` in the same change:
   - the state of each unread place (open, entered, dismissed), kept by the approval transaction (ADR-0018);
@@ -58,7 +60,7 @@
   - the page number of a result in `LabResult.Source` (the contract's `page` and `bbox` read it);
   - nothing else is needed by the read: every other field of the review response is a column or code
 - [ ] 7.3 Name the antiforgery header and say where the UI gets the token (ADR-0013 does not), and the session cookie, in the sign-in change
-- [ ] 7.4 Archive the change when the UI part is done
+- [x] 7.4 Archive the change when the UI part is done (2026-12-08; the requirements are now in `openspec/specs/review-screen` and `openspec/specs/review-contract`)
 
 ## 8. Later changes
 
