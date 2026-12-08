@@ -1,14 +1,14 @@
 name: Extraction evals (live)
 
 # Real Document Intelligence and Azure OpenAI on the synthetic documents (ADR-0004, ADR-0007).
-# Runs when the extractor, its contracts or the evals change, every Monday (to catch a change
-# of the model or the service on Azure's side), and on demand. Skipped until the owner has set
+# Runs when the extractor, its contracts or the evals change (a README alone does not count), every
+# Monday (to catch a change of the model or the service on Azure's side), and on demand. Skipped until the owner has set
 # the Azure variables, and on pull requests opened by Dependabot: those are run by hand on
 # their branch before the merge (ADR-0021). Never touches storage or queues: the identity has roles on the two AI
 # services only.
 on:
   pull_request:
-    paths: ['services/extractor/**', 'evals/**', 'contracts/**', '!contracts/api.*', '!contracts/examples/api.*', '.github/workflows/evals.yml']
+    paths: ['services/extractor/**', 'evals/**', 'contracts/**', '!contracts/api.*', '!contracts/examples/api.*', '.github/workflows/evals.yml', '!**/README.md']
   schedule:
     - cron: '0 4 * * 1'
   workflow_dispatch:

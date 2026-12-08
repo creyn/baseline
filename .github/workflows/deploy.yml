@@ -1,13 +1,13 @@
 name: Deploy
 
 # Builds the extractor's image, deploys infra/main.bicep to the production group and runs the smoke test
-# (ADR-0004, ADR-0019). On main when the extractor, its contracts or the infrastructure change, and on
-# demand. Skipped until the owner has set the production environment. No credentials: OIDC only. The one secret is the
-# owner's alert address (ADR-0023), kept as a secret so the public logs mask it.
+# (ADR-0004, ADR-0019). On main when the extractor, its contracts, the infrastructure, the smoke test or
+# this workflow change (a README alone does not count), and on demand. Skipped until the owner has set the
+# production environment. No credentials: OIDC only. The one secret is the owner's alert address (ADR-0023), kept as a secret so the public logs mask it.
 on:
   push:
     branches: [main]
-    paths: ['services/extractor/**', 'contracts/**', '!contracts/api.*', '!contracts/examples/api.*', 'infra/**', 'tools/smoke/**', '.github/workflows/deploy.yml']
+    paths: ['services/extractor/**', 'contracts/**', '!contracts/api.*', '!contracts/examples/api.*', 'infra/**', 'tools/smoke/**', '.github/workflows/deploy.yml', '!**/README.md']
   workflow_dispatch:
 
 permissions:
