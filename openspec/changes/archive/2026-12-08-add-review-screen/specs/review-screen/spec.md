@@ -21,7 +21,7 @@ The review screen SHALL show every result of one version under review, with its 
 
 ### Requirement: Mark results to check
 
-The screen SHALL mark a result with `lowConfidence` true as one to check, with text and not by colour alone. Every result SHALL still be reviewed ([ADR-0018](../../../../docs/adr/0018-unread-results-and-low-confidence-words.md)).
+The screen SHALL mark a result with `lowConfidence` true as one to check, with text and not by colour alone. Every result SHALL still be reviewed ([ADR-0018](../../../../../../docs/adr/0018-unread-results-and-low-confidence-words.md)).
 
 #### Scenario: A low-confidence result
 
@@ -68,7 +68,7 @@ The user SHALL be able to correct the value, unit, range and date of a row. A va
 
 ### Requirement: Unread places
 
-For each place in `unread` the screen SHALL show its page and ask the user to enter the result by hand or to dismiss the place ([ADR-0018](../../../../docs/adr/0018-unread-results-and-low-confidence-words.md)). The screen SHALL NOT show any text the model gave for it. The approve button SHALL stay off while a place is neither entered nor dismissed.
+For each place in `unread` the screen SHALL show its page and ask the user to enter the result by hand or to dismiss the place ([ADR-0018](../../../../../../docs/adr/0018-unread-results-and-low-confidence-words.md)). The screen SHALL NOT show any text the model gave for it. The approve button SHALL stay off while a place is neither entered nor dismissed.
 
 #### Scenario: Enter a result by hand
 
@@ -87,7 +87,7 @@ For each place in `unread` the screen SHALL show its page and ask the user to en
 
 ### Requirement: At least one accepted result
 
-The approve button SHALL be off when no result is accepted or entered. When the user has rejected every row and has no entered result, the screen SHALL say there is nothing to approve and offer to delete the document or reprocess it ([ADR-0006](../../../../docs/adr/0006-document-lifecycle-and-review.md), point 5).
+The approve button SHALL be off when no result is accepted or entered. When the user has rejected every row and has no entered result, the screen SHALL say there is nothing to approve and offer to delete the document or reprocess it ([ADR-0006](../../../../../../docs/adr/0006-document-lifecycle-and-review.md), point 5).
 
 #### Scenario: Every row rejected
 
@@ -101,7 +101,7 @@ The approve button SHALL be off when no result is accepted or entered. When the 
 
 ### Requirement: Approve with the rowVersion shown
 
-Approval SHALL send `POST /documents/{docId}/versions/{verId}/approve` with the `rowVersion` from the review response, unchanged, and with the antiforgery token in a header ([ADR-0013](../../../../docs/adr/0013-application-security-baseline.md), point 1). ADR-0013 names neither the header nor where the UI gets the token, so both are to check; the UI holds the token in memory only. After a 200 the screen SHALL show the version as approved.
+Approval SHALL send `POST /documents/{docId}/versions/{verId}/approve` with the `rowVersion` from the review response, unchanged, and with the antiforgery token in a header ([ADR-0013](../../../../../../docs/adr/0013-application-security-baseline.md), point 1). ADR-0013 names neither the header nor where the UI gets the token, so both are to check; the UI holds the token in memory only. After a 200 the screen SHALL show the version as approved.
 
 #### Scenario: The antiforgery token is sent
 
@@ -133,7 +133,7 @@ On a 409, from the review call or from the approval, the screen SHALL read `vers
 | `Approved` | Shows the approved state. On an approval (also a retry) it counts as done, without an error. |
 | `Uploaded` | Says the document is still being processed, offers no approval, and offers a retry of the read. |
 | `Blocked`, `Failed` | Says there is nothing to review here, offers no approval, and offers the way back to the document. |
-| `Superseded` | Says a newer version replaced this one, offers no approval, and links to the document's page, which shows the newest version ([ADR-0006](../../../../docs/adr/0006-document-lifecycle-and-review.md), point 1); the problem carries no newer id. |
+| `Superseded` | Says a newer version replaced this one, offers no approval, and links to the document's page, which shows the newest version ([ADR-0006](../../../../../../docs/adr/0006-document-lifecycle-and-review.md), point 1); the problem carries no newer id. |
 | `Archived` | Says a newer version was approved and this one is kept as history, offers no approval, and offers the way back to the document. |
 
 #### Scenario: Approved in another tab

@@ -29,7 +29,7 @@ CI runs the same steps in the `web` job.
 
 ## The mock API
 
-[src/mocks](src/mocks) answers like the API in [contracts/api.v1.openapi.json](../contracts/api.v1.openapi.json): the same codes and the same order of checks. It uses MSW, as the [design of the review screen](../openspec/changes/add-review-screen/design.md) says.
+[src/mocks](src/mocks) answers like the API in [contracts/api.v1.openapi.json](../contracts/api.v1.openapi.json): the same codes and the same order of checks. It uses MSW, as the [design of the review screen](../openspec/changes/archive/2026-12-08-add-review-screen/design.md) says.
 
 - **In the browser**, only `npm run dev` starts it (a service worker that Vite's dev server serves). A production build has neither the mock code nor the worker file. Try the error states from the browser console: `baselineMock.fail('serverError', { times: 1 })`, `baselineMock.fail('unavailable', { retryAfterSeconds: 3 })`, `baselineMock.setVersionStatus('Superseded')`, `baselineMock.signOut()`, `baselineMock.reset()`.
 - **In tests**, [src/test/setup.ts](src/test/setup.ts) starts the same handlers in Node and resets the mock after each test. A test changes the answer with `mock` from [src/mocks/mockApi.ts](src/mocks/mockApi.ts).
