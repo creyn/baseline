@@ -223,8 +223,14 @@ class RealRepositoryTest(unittest.TestCase):
         self.assertEqual([r['id'] for r in replies], [1, 2, 3, 4])
         self.assertIn('G6', replies[1]['result']['content'][0]['text'])
         self.assertIn('0001', replies[2]['result']['content'][0]['text'])
+        # A hit shows at most 300 characters of its line, so the words are checked in the line itself.
         hits = [h for h in replies[3]['result']['content'][0]['text'].splitlines() if not h.startswith('(first ')]
-        self.assertTrue(hits and all('sweeper' in h.lower() and 'role' in h.lower() for h in hits))
+        self.assertTrue(hits)
+        for hit in hits:
+            rel, no, _ = hit.split(':', 2)
+            with open(os.path.join(REPO, rel), encoding='utf-8') as f:
+                line = f.read().splitlines()[int(no) - 1].lower()
+            self.assertTrue('sweeper' in line and 'role' in line, hit)
 
 
 if __name__ == '__main__':
