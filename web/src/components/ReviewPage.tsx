@@ -27,7 +27,7 @@ interface ReviewPageProps {
   /** The review is being read again, so the form is about to change under the user. */
   refetching?: boolean;
   /** Reads the review again (the retry of the screen). */
-  onReread?: () => void;
+  onReread: () => void;
 }
 
 // The page of one version: the correction form and the approval.
@@ -35,7 +35,7 @@ export function ReviewPage({
   review,
   readClosed = false,
   refetching = false,
-  onReread = () => undefined,
+  onReread,
 }: ReviewPageProps) {
   const headingId = useId();
   // The one hint of the date format: the table renders it, the date fields of the table and of
