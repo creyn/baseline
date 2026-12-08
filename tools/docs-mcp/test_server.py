@@ -223,7 +223,7 @@ class RealRepositoryTest(unittest.TestCase):
         self.assertEqual([r['id'] for r in replies], [1, 2, 3, 4])
         self.assertIn('G6', replies[1]['result']['content'][0]['text'])
         self.assertIn('0001', replies[2]['result']['content'][0]['text'])
-        hits = replies[3]['result']['content'][0]['text'].splitlines()
+        hits = [h for h in replies[3]['result']['content'][0]['text'].splitlines() if not h.startswith('(first ')]
         self.assertTrue(hits and all('sweeper' in h.lower() and 'role' in h.lower() for h in hits))
 
 
