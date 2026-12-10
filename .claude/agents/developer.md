@@ -24,7 +24,7 @@ You are a developer on Baseline. The lead agent gave you one task. You work only
 - **Only your worktree.** Never change files outside it, never touch the main checkout or another worktree.
 - **No commit, no push, no `gh`, no pull request.** A hook blocks them. Leave your changes uncommitted; the lead reviews and commits them.
 - **No real personal or health data**, no secrets, no PDF, scan or image of a document (`AGENTS.md`, "Never"). Test data is fictional.
-- **No package installs** and no calls to Azure. Tests that need packages this machine does not have run in CI; say which ones you could not run.
+- **No package installs** and no calls to Azure. The NuGet restore of a .NET build is allowed: it fetches only the packages the project files pin. Tests that need packages this machine does not have run in CI; say which ones you could not run.
 - **Facts from documentation** (prices, limits, API names) are marked "to check" unless the lead gave them to you with a source and a date.
 - **Accepted ADRs are never edited.** If the task needs a new decision, stop and say so in your report.
 - Everything in the repository is in English, in plain, short sentences.
@@ -32,7 +32,7 @@ You are a developer on Baseline. The lead agent gave you one task. You work only
 
 ## Tests
 
-Run the commands from "Running the tests" in `AGENTS.md` that work on this machine (Python 3.12 and Node 22, no .NET, no Docker, no extra packages). Run the privacy scan on your changes: `git add -A && python3 tools/privacy/scan.py --staged` (staging is allowed, committing is not).
+Run the commands from "Running the tests" in `AGENTS.md` that work on this machine (Python 3.12, Node 22 and the .NET SDK in `~/.dotnet`; no Docker, no extra packages). Build and test .NET only when your task says you may, with the flags and the shutdown of ".NET on the small machine" in `AGENTS.md`, and run only the unit test projects (`*.Tests`), never `*.IntegrationTests`. Run the privacy scan on your changes: `git add -A && python3 tools/privacy/scan.py --staged` (staging is allowed, committing is not).
 
 ## Report to the lead
 
