@@ -4,15 +4,15 @@ The messages between the pipeline's services and the blob formats that one servi
 
 | Schema | What it describes | Written by | Read by |
 |---|---|---|---|
-| [messages.v1.schema.json](messages.v1.schema.json) | `ExtractRequested` (queue `extract`), `Extracted` and `Failed` (queue `status`) | checker, extractor, API (sweeper, U9) | extractor, API |
-| [manifest.v1.schema.json](manifest.v1.schema.json) | `manifest.json` in a version's ZIP: the page order (minimal) | browser | checker, extractor |
+| [messages.v1.schema.json](messages.v1.schema.json) | `CheckRequested` (queue `check`), `ExtractRequested` (queue `extract`), `Blocked`, `Extracted` and `Failed` (queue `status`) | API (upload and sweeper write `CheckRequested`), checker, extractor | checker, extractor, API |
+| [manifest.v1.schema.json](manifest.v1.schema.json) | `manifest.json` in a version's ZIP: the page order, `keptRegions` (one list per page: `kind`, fractions, no text) and `originalSha256` | browser | API, checker, extractor |
 | [text.v1.schema.json](text.v1.schema.json) | `text/{userId}/{docId}/{verId}.json`: words, fragments, dates, results, and the places of results that could not be read (`unread`, ADR-0018) | extractor | API |
 
 The HTTP contract between the UI and the API is a different kind of file:
 
 | File | What it describes | Used by |
 |---|---|---|
-| [api.v1.openapi.json](api.v1.openapi.json) | OpenAPI 3.1: the calls of the review screen (U3), read the version under review and approve it. Errors are RFC 9457 problem details. Spec: [review-contract](../openspec/specs/review-contract/spec.md) | the UI (against a mock), the API |
+| [api.v1.openapi.json](api.v1.openapi.json) | OpenAPI 3.1, paths without the prefix `/api`: sign-in state (`GET /me`), consent, the list and import of documents, the lookup by hash (a `POST`, the hash never in a URL), the approved results, health, and the review (U3) with its approval. Session cookie `__Host-baseline-session`, antiforgery token in `X-Antiforgery-Token` on every `POST`. Errors are RFC 9457 problem details. Each rule of the import, the lookup, the consent and the limits has its own `type`; `401`, `404`, `415`, `500` and `503` use the generic problem. Every `503` carries `Retry-After`. Specs: [review-contract](../openspec/specs/review-contract/spec.md), and `identity`, `import` and `results-list` of the change add-first-import | the UI (zod schemas parse every example), the API |
 
 JSON, not YAML, because the tests need only `jsonschema`. Its examples are `examples/api.v1.*.json`; the tests validate each against its schema in `components.schemas` (the table is in `test_contracts.py`). Field names that mean the same as in `text.v1` have the same definition, and a test keeps them equal. It is a draft until the first release, like the other v1 files.
 
@@ -24,7 +24,7 @@ JSON, not YAML, because the tests need only `jsonschema`. Its examples are `exam
 - **No content in messages.** Messages carry identifiers and a reason. Page text and results travel in blobs.
 - **Service Bus properties.** The sender sets `subject` to the type, the application properties `docId` and `verId`, and the trace context in `Diagnostic-Id`. `CorrelationId` is not used ([ADR-0015](../docs/adr/0015-internal-user-id-and-log-identifiers.md)).
 - **Examples** in [examples/](examples/) are named `{schema}.v{major}.{name}.json`. Every schema has at least one, and services use them in their tests.
-- **Checks JSON Schema cannot express** (word ids exist on the right page, a value equals the words it was read from, a unit misread by OCR may only become the one known unit it stands for) are in [text_checks.py](text_checks.py). The extractor runs them before it writes a blob.
+- **Checks JSON Schema cannot express** (word ids exist on the right page, a value equals the words it was read from, a unit misread by OCR may only become the one known unit it stands for) are in [text_checks.py](text_checks.py). The extractor runs them before it writes a blob. For a manifest (one `keptRegions` list per page in `order`, regions inside the page) they are in [manifest_checks.py](manifest_checks.py), which returns the `UploadRule` codes of the API. The Python module is the reference for the rules and the contract tests run it on [manifest_cases.json](manifest_cases.json): named manifests with the code a 422 must carry, or none. The .NET API implements the same rules, and its tests (task 7.4 of the change add-first-import) run the same cases.
 
 ## Running the tests
 

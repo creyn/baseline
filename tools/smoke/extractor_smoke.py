@@ -9,6 +9,7 @@ Usage: python tools/smoke/extractor_smoke.py --generated DIR --storage URL --nam
 The signed-in identity may write clean and read text under the test user's path only, and send to extract.
 """
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -35,7 +36,9 @@ def clean_zip(pages):
     """The clean ZIP of ADR-0005: stored, manifest.json with the page order, pages/{sha256}.png."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_STORED) as z:
-        z.writestr('manifest.json', json.dumps({'schemaVersion': '1.0', 'order': [p.sha256 for p in pages]}))
+        manifest = {'schemaVersion': '1.0', 'order': [p.sha256 for p in pages],
+                    'keptRegions': [[] for _ in pages], 'originalSha256': hashlib.sha256(b'smoke original').hexdigest()}
+        z.writestr('manifest.json', json.dumps(manifest))
         for p in pages:
             z.writestr(f'pages/{p.sha256}.png', p.png)
     return buffer.getvalue()

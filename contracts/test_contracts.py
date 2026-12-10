@@ -5,6 +5,7 @@ Needs jsonschema (contracts/requirements.txt). Run: python3 -m unittest discover
 import copy
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -13,6 +14,7 @@ from jsonschema import Draft202012Validator
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXAMPLES = os.path.join(HERE, 'examples')
 sys.path.insert(0, HERE)
+import manifest_checks  # noqa: E402
 import text_checks  # noqa: E402
 
 
@@ -117,6 +119,135 @@ class Messages(unittest.TestCase):
     def test_unknown_type(self):
         self.extracted['type'] = 'Checked'
         self.assertTrue(errors('messages.v1', self.extracted))
+
+
+class CheckAndBlocked(unittest.TestCase):
+    def setUp(self):
+        self.check = example('messages.v1.check-requested.json')
+        self.blocked = example('messages.v1.blocked.json')
+
+    def test_blocked_needs_regions(self):
+        del self.blocked['regions']
+        self.assertTrue(errors('messages.v1', self.blocked))
+        self.blocked['regions'] = []
+        self.assertTrue(errors('messages.v1', self.blocked))
+
+    def test_a_region_needs_every_field(self):
+        for field in ('page', 'x', 'y', 'w', 'h', 'rule'):
+            with self.subTest(field=field):
+                broken = copy.deepcopy(self.blocked)
+                del broken['regions'][0][field]
+                self.assertTrue(errors('messages.v1', broken))
+
+    def test_no_text_in_a_region(self):
+        for field, value in (('text', 'read text'), ('value', '18')):
+            with self.subTest(field=field):
+                broken = copy.deepcopy(self.blocked)
+                broken['regions'][0][field] = value
+                self.assertTrue(errors('messages.v1', broken))
+
+    def test_the_rule_is_a_code_not_text(self):
+        self.blocked['regions'][0]['rule'] = 'Jan Testowy 12'
+        self.assertTrue(errors('messages.v1', self.blocked))
+
+    def test_pages_count_from_one_and_boxes_are_fractions(self):
+        for field, value in (('page', 0), ('page', 1.5), ('x', 1.2), ('y', -0.1), ('w', 12), ('h', '0.1')):
+            with self.subTest(field=field, value=value):
+                broken = copy.deepcopy(self.blocked)
+                broken['regions'][0][field] = value
+                self.assertTrue(errors('messages.v1', broken))
+
+    def test_regions_only_on_blocked(self):
+        self.check['regions'] = self.blocked['regions']
+        self.assertTrue(errors('messages.v1', self.check))
+        self.check['regions'] = []
+        self.assertTrue(errors('messages.v1', self.check))
+
+    def test_at_most_100_regions(self):
+        region = self.blocked['regions'][0]
+        self.blocked['regions'] = [region] * 100
+        self.assertEqual(errors('messages.v1', self.blocked), [])
+        self.blocked['regions'] = [region] * 101
+        self.assertTrue(errors('messages.v1', self.blocked))
+
+
+class Manifest(unittest.TestCase):
+    def setUp(self):
+        self.manifest = example('manifest.v1.one-page.json')
+
+    def test_example_passes_the_checks(self):
+        self.assertEqual(manifest_checks.problems(self.manifest), [])
+
+    def test_the_new_fields_are_required(self):
+        for field in ('keptRegions', 'originalSha256'):
+            with self.subTest(field=field):
+                broken = copy.deepcopy(self.manifest)
+                del broken[field]
+                self.assertTrue(errors('manifest.v1', broken))
+
+    def test_the_original_hash_is_64_lowercase_hex(self):
+        for value in ('A' * 64, 'a' * 63, 'g' * 64, None):
+            with self.subTest(value=value):
+                self.manifest['originalSha256'] = value
+                self.assertTrue(errors('manifest.v1', self.manifest))
+
+    def test_a_region_has_a_kind_and_fractions_and_no_text(self):
+        for field, value in (('kind', 'header'), ('x', 1.5), ('w', -1), ('text', 'read text')):
+            with self.subTest(field=field):
+                broken = copy.deepcopy(self.manifest)
+                broken['keptRegions'][0][0][field] = value
+                self.assertTrue(errors('manifest.v1', broken))
+
+    def test_a_page_may_keep_no_region(self):
+        self.manifest['keptRegions'] = [[]]
+        self.assertEqual(errors('manifest.v1', self.manifest), [])
+        self.assertEqual(manifest_checks.problems(self.manifest), [])
+
+    def test_one_list_per_page(self):
+        self.manifest['order'].append('b' * 64)
+        self.assertEqual(errors('manifest.v1', self.manifest), [])
+        self.assertEqual(manifest_checks.problems(self.manifest), ['manifestInvalid'])
+        self.manifest['keptRegions'] = [[], [], []]
+        self.assertEqual(manifest_checks.problems(self.manifest), ['manifestInvalid'])
+
+    def test_a_region_stays_on_the_page(self):
+        for field, value in (('x', 0.9), ('y', 0.9)):
+            with self.subTest(field=field):
+                broken = copy.deepcopy(self.manifest)
+                broken['keptRegions'][0][1][field] = value
+                self.assertEqual(manifest_checks.problems(broken), ['manifestInvalid'])
+
+    def test_a_problem_is_an_upload_rule_code_and_nothing_else(self):
+        codes = self.api_rules()
+        self.manifest['keptRegions'][0][0]['x'] = 0.9
+        self.manifest['order'].append('b' * 64)
+        found = manifest_checks.problems(self.manifest)
+        self.assertEqual(found, ['manifestInvalid'])
+        self.assertTrue(set(found) <= set(codes))
+
+    @staticmethod
+    def api_rules():
+        return load(API_FILE)['components']['schemas']['UploadRule']['enum']
+
+    def test_the_cases_of_the_manifest(self):
+        """The same cases are run by the API's tests (.NET, task 7.4 of add-first-import)."""
+        with open(os.path.join(HERE, 'manifest_cases.json'), encoding='utf-8') as f:
+            cases = json.load(f)['cases']
+        names = [c['name'] for c in cases]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn(None, [c['expected'] for c in cases])
+        for case in cases:
+            with self.subTest(case=case['name']):
+                manifest = case['manifest']
+                major = str(manifest.get('schemaVersion', '')).split('.')[0]
+                if major != '1':
+                    got = 'manifestVersionUnknown'
+                elif errors('manifest.v1', manifest):
+                    got = 'manifestInvalid'
+                else:
+                    got = (manifest_checks.problems(manifest) or [None])[0]
+                self.assertEqual(got, case['expected'])
+                self.assertIn(got, self.api_rules() + [None])
 
 
 class TextBlob(unittest.TestCase):
@@ -366,6 +497,27 @@ API_EXAMPLES = {
     'api.v1.problem-invalid-approval.json': 'InvalidApprovalProblem',
     'api.v1.problem-invalid-request.json': 'InvalidRequestProblem',
     'api.v1.problem-antiforgery.json': 'AntiforgeryProblem',
+    'api.v1.me-signed-in.json': 'MeResponse',
+    'api.v1.me-consent-needed.json': 'MeResponse',
+    'api.v1.me-anonymous.json': 'MeResponse',
+    'api.v1.consent-request.json': 'ConsentRequest',
+    'api.v1.consent-response.json': 'ConsentResponse',
+    'api.v1.documents-response.json': 'DocumentList',
+    'api.v1.upload-accepted.json': 'AcceptedVersion',
+    'api.v1.upload-existing.json': 'ImportedVersion',
+    'api.v1.lookup-request.json': 'LookupRequest',
+    'api.v1.lookup-response.json': 'LookupResponse',
+    'api.v1.lookup-response-empty.json': 'LookupResponse',
+    'api.v1.results-response.json': 'ResultsResponse',
+    'api.v1.health-response.json': 'HealthResponse',
+    'api.v1.problem-consent-required.json': 'ConsentRequiredProblem',
+    'api.v1.problem-version-in-progress.json': 'VersionInProgressProblem',
+    'api.v1.problem-payload-too-large.json': 'PayloadTooLargeProblem',
+    'api.v1.problem-invalid-upload.json': 'InvalidUploadProblem',
+    'api.v1.problem-invalid-lookup.json': 'InvalidLookupProblem',
+    'api.v1.problem-invalid-consent.json': 'InvalidConsentProblem',
+    'api.v1.problem-daily-limit.json': 'DailyLimitProblem',
+    'api.v1.problem-unavailable.json': 'Problem',
 }
 
 
@@ -418,6 +570,23 @@ class ApiContract(unittest.TestCase):
             with self.subTest(schema=name):
                 Draft202012Validator.check_schema(schema)
 
+    def test_the_upload_rules_are_the_codes_of_the_import_spec(self):
+        codes = self.api['components']['schemas']['UploadRule']['enum']
+        # The living spec once add-first-import is archived; the change's own spec until then.
+        living = os.path.join(HERE, '..', 'openspec', 'specs', 'import', 'spec.md')
+        change = os.path.join(HERE, '..', 'openspec', 'changes', 'add-first-import', 'specs', 'import', 'spec.md')
+        spec = living if os.path.exists(living) else change
+        with open(spec, encoding='utf-8') as f:
+            text = f.read()
+        listed = text[text.index('The codes are'):text.index('a new code SHALL be added here')]
+        self.assertEqual(sorted(codes), sorted(re.findall(r'`(\w+)`', listed)))
+
+    def test_a_blocked_region_is_the_same_as_in_the_blocked_message(self):
+        message = SCHEMAS['messages.v1']['$defs']['blockedRegion']
+        api = self.api['components']['schemas']['BlockedRegion']
+        self.assertEqual(sorted(api['required']), sorted(message['required']))
+        self.assertEqual(api['properties']['rule']['enum'], message['properties']['rule']['enum'])
+
     def test_every_ref_resolves(self):
         for ref in refs(self.api):
             with self.subTest(ref=ref):
@@ -434,10 +603,17 @@ class ApiContract(unittest.TestCase):
             for method, op in item.items():
                 with self.subTest(path=path, method=method):
                     ids.append(op['operationId'])
-                    for status in ('401', '404', '503'):
+                    wanted = ['500', '503']
+                    if op.get('security') != []:  # GET /me and GET /health work without a session
+                        wanted.append('401')
+                        if path != '/consent':
+                            wanted.append('403')
+                    if '{' in path:
+                        wanted.append('404')
+                    for status in wanted:
                         self.assertIn(status, op['responses'])
                     for status, response in op['responses'].items():
-                        if status != '200':
+                        if not status.startswith('2'):
                             if '$ref' in response:
                                 response = resolve(self.api, response['$ref'])
                             self.assertIn('application/problem+json', response['content'])
@@ -509,7 +685,11 @@ class ApiContract(unittest.TestCase):
     def test_a_concrete_problem_fixes_its_status(self):
         comp = self.api['components']['schemas']
         for name, status in (('InvalidRequestProblem', 400), ('AntiforgeryProblem', 400),
-                             ('VersionChangedProblem', 409), ('InvalidApprovalProblem', 422)):
+                             ('VersionChangedProblem', 409), ('InvalidApprovalProblem', 422),
+                             ('ConsentRequiredProblem', 403), ('VersionInProgressProblem', 409),
+                             ('PayloadTooLargeProblem', 413), ('InvalidUploadProblem', 422),
+                             ('InvalidLookupProblem', 422), ('InvalidConsentProblem', 422),
+                             ('DailyLimitProblem', 429)):
             with self.subTest(problem=name):
                 self.assertEqual(comp[name]['properties']['status'], {'const': status})
         doc = example('api.v1.problem-version-changed.json')
@@ -523,12 +703,14 @@ class ApiContract(unittest.TestCase):
         self.assertNotIn('pageSha', comp['UnreadPlace']['properties'])
 
     def test_the_post_needs_the_antiforgery_header_and_the_calls_declare_retry_after(self):
-        post = self.api['paths']['/documents/{docId}/versions/{verId}/approve']['post']
-        self.assertIn(('X-Antiforgery-Token', True), [(p['name'], p.get('required')) for p in post['parameters'] if p['in'] == 'header'])
         for path, item in self.api['paths'].items():
-            for op in item.values():
-                for status in ('400', '500'):
-                    self.assertIn(status, op['responses'], path)
+            for method, op in item.items():
+                if method != 'post':
+                    continue
+                with self.subTest(path=path):
+                    params = [resolve(self.api, p['$ref']) if '$ref' in p else p for p in op['parameters']]
+                    self.assertIn(('X-Antiforgery-Token', True), [(p['name'], p.get('required')) for p in params if p['in'] == 'header'])
+                    self.assertIn('400', op['responses'])
         unavailable = self.api['components']['responses']['Unavailable']
         self.assertIn('Retry-After', unavailable['headers'])
 
@@ -580,6 +762,106 @@ class ApiContract(unittest.TestCase):
         doc = example('api.v1.problem-invalid-approval.json')
         doc['errors'] = []
         self.assertNotEqual(api_errors(self.api, 'InvalidApprovalProblem', doc), [])
+
+    def test_the_calls_of_the_first_import(self):
+        ops = sorted((m, p) for p, item in self.api['paths'].items() for m in item)
+        self.assertEqual(ops, sorted([
+            ('get', '/documents/{docId}/versions/{verId}/review'), ('post', '/documents/{docId}/versions/{verId}/approve'),
+            ('get', '/me'), ('post', '/consent'), ('get', '/documents'), ('post', '/documents'),
+            ('post', '/documents/lookup'), ('get', '/results'), ('get', '/health')]))
+
+    def test_the_session_cookie_and_the_calls_without_a_session(self):
+        scheme = self.api['components']['securitySchemes']['session']
+        self.assertEqual((scheme['in'], scheme['name']), ('cookie', '__Host-baseline-session'))
+        public = sorted(p for p, item in self.api['paths'].items() for op in item.values() if op.get('security') == [])
+        self.assertEqual(public, ['/health', '/me'])
+
+    def test_the_import_answers(self):
+        post = self.api['paths']['/documents']['post']
+        for status in ('200', '202', '400', '401', '403', '409', '413', '422', '429', '503'):
+            self.assertIn(status, post['responses'])
+        self.assertEqual(list(post['requestBody']['content']), ['application/zip'])
+        self.assertIn('Retry-After', self.api['components']['responses']['Unavailable']['headers'])
+
+    def test_the_lookup_is_a_post_and_the_hash_is_in_no_url(self):
+        for path, item in self.api['paths'].items():
+            for op in item.values():
+                for p in op.get('parameters', []):
+                    p = resolve(self.api, p['$ref']) if '$ref' in p else p
+                    self.assertNotIn('sha', p['name'].lower(), path)
+        self.assertEqual(list(self.api['paths']['/documents/lookup']), ['post'])
+        good = example('api.v1.lookup-request.json')['originalSha256']
+        for value in ('ABC', good.upper(), good[:-1]):
+            with self.subTest(hash=value):
+                self.assertNotEqual(api_errors(self.api, 'LookupRequest', {'originalSha256': value}), [])
+        self.assertNotEqual(api_errors(self.api, 'LookupRequest', {}), [])
+
+    def test_a_document_item_has_a_reason_only_when_failed_and_regions_only_when_blocked(self):
+        uploaded, _, blocked, failed = example('api.v1.documents-response.json')['documents']
+        self.assertEqual(api_errors(self.api, 'DocumentItem', uploaded), [])
+        for broken in ({**uploaded, 'failReason': 'timeout'}, {**uploaded, 'regions': blocked['regions']},
+                       {**failed, 'failReason': None}, {**blocked, 'regions': None}, {**blocked, 'regions': []}):
+            with self.subTest(broken=broken):
+                self.assertNotEqual(api_errors(self.api, 'DocumentItem', broken), [])
+
+    def test_a_blocked_region_carries_no_text(self):
+        blocked = example('api.v1.documents-response.json')['documents'][2]
+        for field in ('text', 'value'):
+            with self.subTest(field=field):
+                region = {**blocked['regions'][0], field: '1'}
+                self.assertNotEqual(api_errors(self.api, 'DocumentItem', {**blocked, 'regions': [region]}), [])
+
+    def test_at_most_100_blocked_regions(self):
+        blocked = example('api.v1.documents-response.json')['documents'][2]
+        region = blocked['regions'][0]
+        self.assertEqual(api_errors(self.api, 'DocumentItem', {**blocked, 'regions': [region] * 100}), [])
+        self.assertNotEqual(api_errors(self.api, 'DocumentItem', {**blocked, 'regions': [region] * 101}), [])
+
+    def test_the_time_of_the_last_change_is_utc(self):
+        item = example('api.v1.documents-response.json')['documents'][0]
+        for value in ('2026-12-10T08:41:05Z', '2026-12-10T08:41:05+00:00'):
+            self.assertEqual(api_errors(self.api, 'DocumentItem', {**item, 'changedAt': value}), [])
+        self.assertNotEqual(api_errors(self.api, 'DocumentItem', {**item, 'changedAt': '2026-12-10T09:41:05+01:00'}), [])
+
+    def test_every_503_carries_retry_after(self):
+        unavailable = self.api['components']['responses']['Unavailable']
+        self.assertIs(unavailable['headers']['Retry-After']['required'], True)
+        for path, item in self.api['paths'].items():
+            for method, op in item.items():
+                with self.subTest(path=path, method=method):
+                    self.assertEqual(op['responses']['503'], {'$ref': '#/components/responses/Unavailable'})
+
+    def test_the_import_refuses_other_content_types_and_consent_sets_the_cookie(self):
+        self.assertIn('415', self.api['paths']['/documents']['post']['responses'])
+        self.assertIn('Set-Cookie', self.api['paths']['/consent']['post']['responses']['200']['headers'])
+
+    def test_me_has_a_token_only_with_a_session(self):
+        for broken in ({'signedIn': False, 'consentRequired': False, 'antiforgeryToken': 'x'},
+                       {'signedIn': True, 'consentRequired': False, 'antiforgeryToken': None},
+                       {'signedIn': False, 'consentRequired': True, 'antiforgeryToken': None}):
+            with self.subTest(broken=broken):
+                self.assertNotEqual(api_errors(self.api, 'MeResponse', broken), [])
+
+    def test_results_keep_the_printed_offset_and_the_names_of_text_v1(self):
+        text = SCHEMAS['text.v1']
+        result = text['$defs']['result']['properties']
+        listed = self.api['components']['schemas']['ListedResult']['properties']
+        for field in ('name', 'value', 'unit', 'flag', 'range', 'collectedHasTime'):
+            with self.subTest(field=field):
+                self.assertEqual(inline(listed[field], self.api), inline(result[field], text))
+        self.assertEqual(inline(listed['collectedAt'], self.api), inline(text['$defs']['instant'], text))
+        doc = example('api.v1.results-response.json')
+        self.assertEqual(doc['results'][0]['collectedAt'], '2026-04-10T07:25:00+02:00')
+        doc['results'][0]['collectedAt'] = None
+        self.assertNotEqual(api_errors(self.api, 'ResultsResponse', doc), [])
+        doc = example('api.v1.results-response.json')
+        del doc['results'][0]['collectedHasTime']
+        self.assertNotEqual(api_errors(self.api, 'ResultsResponse', doc), [])
+
+    def test_the_upload_rule_is_a_name_and_not_content(self):
+        doc = example('api.v1.problem-invalid-upload.json')
+        doc['rule'] = 'page 3 holds Jan Testowy'
+        self.assertNotEqual(api_errors(self.api, 'InvalidUploadProblem', doc), [])
 
 
 if __name__ == '__main__':

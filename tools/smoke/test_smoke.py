@@ -28,7 +28,9 @@ class SmokeTest(unittest.TestCase):
         data = smoke.clean_zip([page])
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             self.assertEqual(z.getinfo('manifest.json').compress_type, zipfile.ZIP_STORED)
-            self.assertEqual(json.loads(z.read('manifest.json'))['order'], [page.sha256])
+            manifest = json.loads(z.read('manifest.json'))
+            self.assertEqual(manifest['order'], [page.sha256])
+        self.assertEqual(smoke.errors('manifest.v1', manifest), [])
         self.assertEqual([p.sha256 for p in read_zip(data)], [page.sha256])
 
     def test_the_message_follows_the_contract(self):

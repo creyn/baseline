@@ -1,0 +1,5 @@
+{
+  "type": "/problems/invalid-consent",
+  "title": "This is not the current consent text",
+  "status": 422
+}

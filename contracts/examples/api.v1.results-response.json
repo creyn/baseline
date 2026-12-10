@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "id": "019ab3c4-d5e6-7708-8293-aebfc0d1e2f3",
+      "docId": "019ab3c4-7f80-7192-9c3d-4e5f6a7b8c9d",
+      "name": "Ferrytyna",
+      "value": "18",
+      "unit": "ng/ml",
+      "range": {
+        "text": "13 - 150",
+        "low": "13",
+        "high": "150",
+        "kind": "interval"
+      },
+      "flagPrinted": null,
+      "flag": null,
+      "computedFlag": null,
+      "collectedAt": "2026-04-10T07:25:00+02:00",
+      "collectedHasTime": true
+    },
+    {
+      "id": "019ab3c4-e6f7-7819-9304-bfc0d1e2f3a4",
+      "docId": "019ab3c4-7f80-7192-9c3d-4e5f6a7b8c9d",
+      "name": "Hemoglobina",
+      "value": "11,2",
+      "unit": "g/dl",
+      "range": {
+        "text": "12,0 - 16,0",
+        "low": "12,0",
+        "high": "16,0",
+        "kind": "interval"
+      },
+      "flagPrinted": "L",
+      "flag": "L",
+      "computedFlag": "L",
+      "collectedAt": "2026-04-10T00:00:00+02:00",
+      "collectedHasTime": false
+    }
+  ]
+}

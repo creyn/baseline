@@ -16,7 +16,9 @@ def page(index, tag):
 def clean_zip(pages, version='1.0'):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_STORED) as z:
-        z.writestr('manifest.json', json.dumps({'schemaVersion': version, 'order': [p.sha256 for p in pages]}))
+        manifest = {'schemaVersion': version, 'order': [p.sha256 for p in pages],
+                    'keptRegions': [[] for _ in pages], 'originalSha256': hashlib.sha256(b'fake original').hexdigest()}
+        z.writestr('manifest.json', json.dumps(manifest))
         for p in pages:
             z.writestr(f'pages/{p.sha256}.png', p.png)
     return buffer.getvalue()

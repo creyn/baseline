@@ -1,0 +1,5 @@
+{
+  "type": "/problems/daily-limit",
+  "title": "The daily limit of imports is reached",
+  "status": 429
+}

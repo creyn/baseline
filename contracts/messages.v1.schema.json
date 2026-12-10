@@ -5,7 +5,13 @@
   "description": "Bodies of the Service Bus messages between the pipeline's services (ADR-0005). Strict: a sender's tests reject any field not listed here. Receivers read only the fields they know.",
   "oneOf": [
     {
+      "$ref": "#/$defs/CheckRequested"
+    },
+    {
       "$ref": "#/$defs/ExtractRequested"
+    },
+    {
+      "$ref": "#/$defs/Blocked"
     },
     {
       "$ref": "#/$defs/Extracted"
@@ -49,6 +55,16 @@
         }
       }
     },
+    "CheckRequested": {
+      "description": "Queue check, from the API to the checker (on upload, and again by the API's sweeper). The version's ZIP is in incoming/{userId}/{docId}/{verId}.zip.",
+      "$ref": "#/$defs/envelope",
+      "properties": {
+        "type": {
+          "const": "CheckRequested"
+        }
+      },
+      "unevaluatedProperties": false
+    },
     "ExtractRequested": {
       "description": "Queue extract, from the checker (or the API's sweeper and U9) to the extractor. The pages are in clean/{userId}/{docId}/{verId}.zip.",
       "$ref": "#/$defs/envelope",
@@ -58,6 +74,72 @@
         }
       },
       "unevaluatedProperties": false
+    },
+    "Blocked": {
+      "description": "Queue status, from the checker to the API. The document has ink outside its kept regions or a forbidden field inside one. Each region is a rectangle (fractions of the page from the top left) and the code of the rule that fired. Never the text that was read.",
+      "$ref": "#/$defs/envelope",
+      "required": [
+        "regions"
+      ],
+      "properties": {
+        "type": {
+          "const": "Blocked"
+        },
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "description": "The checker merges overlapping regions and sends at most 100 per message.",
+          "items": {
+            "$ref": "#/$defs/blockedRegion"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "blockedRegion": {
+      "type": "object",
+      "required": [
+        "page",
+        "x",
+        "y",
+        "w",
+        "h",
+        "rule"
+      ],
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The position in the manifest's order, from 1."
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rule": {
+          "type": "string",
+          "enum": ["ink", "not_a_date", "pesel", "long_number", "person_line"],
+          "description": "The code of the rule that fired, never text from the page: ink (shape check: marks outside the kept regions that are not a solid box), not_a_date (a date region holds more than a date), pesel, long_number (7 or more digits) and person_line (a line naming a person) in a table region."
+        }
+      },
+      "additionalProperties": false
     },
     "Extracted": {
       "description": "Queue status, from the extractor to the API. The results are in text/{userId}/{docId}/{verId}.json (claim check).",

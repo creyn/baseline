@@ -8,9 +8,9 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 ## 2. Contracts
 
-- [ ] 2.1 `messages.v1`: `CheckRequested` and `Blocked` with `regions` (`page`, `x`, `y`, `w`, `h`, `rule`); examples
-- [ ] 2.2 `manifest.v1`: `keptRegions` (one list per page, `kind`, fractions) and `originalSha256`; a check that the lists match `order`; examples
-- [ ] 2.3 `api.v1.openapi.json`: `GET /me`, `POST /consent`, `GET /documents`, `POST /documents`, `POST /documents/lookup`, `GET /results` (with `collectedHasTime`), `GET /health` (under `servers` `/api`), with their problem types (`/problems/invalid-lookup`, 403, 409, 413, 422, 429, 503 with `Retry-After`) and examples; the UI's zod schemas parse them
+- [x] 2.1 `messages.v1`: `CheckRequested` and `Blocked` with `regions` (`page`, `x`, `y`, `w`, `h`, `rule`); examples
+- [x] 2.2 `manifest.v1`: `keptRegions` (one list per page, `kind`, fractions) and `originalSha256`; a check that the lists match `order`; examples
+- [x] 2.3 `api.v1.openapi.json`: `GET /me`, `POST /consent`, `GET /documents`, `POST /documents`, `POST /documents/lookup`, `GET /results` (with `collectedHasTime`), `GET /health` (under `servers` `/api`), with their problem types (`/problems/invalid-lookup`, 403, 409, 413, 422, 429, 503 with `Retry-After`) and examples; the UI's zod schemas parse them
 
 ## 3. API skeleton
 

@@ -1,0 +1,5 @@
+{
+  "signedIn": true,
+  "consentRequired": true,
+  "antiforgeryToken": "fictional-antiforgery-token-0002"
+}
