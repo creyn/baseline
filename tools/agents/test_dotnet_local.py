@@ -1,5 +1,6 @@
 """Tests of tools/dotnet-local.sh with a fake dotnet: one build at a time, the flags, the shutdown."""
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -18,7 +19,9 @@ echo "end $$ $1" >> "$LOG"
 class DotnetLocal(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
         self.log = os.path.join(self.dir, 'log')
+        open(self.log, 'w').close()
         fake = os.path.join(self.dir, 'dotnet')
         with open(fake, 'w') as f:
             f.write(FAKE)
@@ -34,26 +37,45 @@ class DotnetLocal(unittest.TestCase):
         with open(self.log) as f:
             return [line.split() for line in f]
 
-    def test_passes_the_flags_and_shuts_the_build_servers_down(self):
-        process = self.run_script('test', 'Some.Tests')
+    def has_lock_files(self):
+        listed = subprocess.run(['git', 'ls-files', '*packages.lock.json'], capture_output=True, text=True,
+                                cwd=os.path.dirname(SCRIPT))
+        return bool(listed.stdout.strip())
+
+    def test_lock_writes_the_lock_file_without_locked_mode(self):
+        process = self.run_script('lock', 'Some.Project')
         _, err = process.communicate(timeout=30)
         self.assertEqual(process.returncode, 0, err)
-        first, *rest = self.lines()
-        self.assertEqual(first[2:], ['test', '-m:1', '-nodeReuse:false', '-p:UseSharedCompilation=false',
-                                     '-p:RestoreLockedMode=true', 'Some.Tests'])
-        self.assertIn(['build-server', 'shutdown'], [line[2:4] for line in rest])
-        self.assertIn('oom_kill before', err)
+        self.assertEqual(self.lines()[0][2:], ['restore', '-m:1', '-nodeReuse:false', '-p:UseSharedCompilation=false',
+                                               '--use-lock-file', '--force-evaluate', 'Some.Project'])
 
-    def test_a_second_build_waits_for_the_first(self):
-        first = self.run_script('build')
-        time.sleep(0.1)
-        second = self.run_script('build')
+    def test_refuses_to_build_before_any_lock_file_exists(self):
+        if self.has_lock_files():
+            self.skipTest('the repository has lock files')
+        process = self.run_script('build')
+        _, err = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 3)
+        self.assertIn('lock', err)
+        self.assertEqual(self.lines(), [])
+
+    def test_a_second_call_waits_for_the_first(self):
+        first = self.run_script('lock')
+        deadline = time.time() + 10
+        while not self.lines() and time.time() < deadline:
+            time.sleep(0.02)
+        second = self.run_script('lock')
         _, err = second.communicate(timeout=30)
         first.communicate(timeout=30)
         self.assertIn('waiting', err)
-        starts_and_ends = [line[0] for line in self.lines() if line[2:3] == ['build']]
-        # start, end of the first build, then start, end of the second: never two starts in a row.
+        starts_and_ends = [line[0] for line in self.lines() if line[2:3] == ['restore']]
+        # Never two starts in a row: the second restore begins after the first ends.
         self.assertEqual(starts_and_ends, ['start', 'end', 'start', 'end'])
+
+    def test_shuts_the_build_servers_down_and_reports_kills(self):
+        process = self.run_script('lock')
+        _, err = process.communicate(timeout=30)
+        self.assertIn(['build-server', 'shutdown'], [line[2:4] for line in self.lines()])
+        self.assertIn('oom_kill before', err)
 
     def test_refuses_another_command(self):
         process = self.run_script('run')

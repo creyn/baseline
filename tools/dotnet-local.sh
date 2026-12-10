@@ -2,6 +2,7 @@
 # Builds, tests or restores .NET on the small development machine (AGENTS.md, ".NET on the small machine").
 #
 #   tools/dotnet-local.sh test services/api/Baseline.Api.Tests
+#   tools/dotnet-local.sh lock services/api   # writes packages.lock.json; only when a task adds or changes a package
 #
 # One build at a time: a second call waits for the lock instead of running next to the first, because
 # two builds on 4 GB without swap make the kernel kill a process. One build process, no build servers
@@ -13,7 +14,7 @@ DOTNET="${DOTNET:-$HOME/.dotnet/dotnet}"
 LOCK="${BASELINE_DOTNET_LOCK:-$HOME/.cache/baseline-dotnet.lock}"
 
 usage() {
-  echo "usage: $0 build|test|restore [dotnet arguments...]" >&2
+  echo "usage: $0 build|test|restore|lock [dotnet arguments...]" >&2
   exit 2
 }
 
@@ -21,9 +22,16 @@ usage() {
 command="$1"
 shift
 case "$command" in
-  build | test | restore) ;;
+  build | test | restore | lock) ;;
   *) usage ;;
 esac
+
+# Locked mode without any lock file would not restrict the restore, so refuse until one exists.
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+if [ "$command" != lock ] && [ -z "$(git -C "$repo" ls-files '*packages.lock.json')" ]; then
+  echo "dotnet-local: no packages.lock.json in the repository; run '$0 lock <project>' first." >&2
+  exit 3
+fi
 
 mkdir -p "$(dirname "$LOCK")"
 exec 9>"$LOCK"
@@ -32,21 +40,31 @@ if ! flock -n 9; then
   flock 9
 fi
 
-# The cgroup of this session. Kernels before 6.x have no memory.peak, so the build's own peak comes
-# from /usr/bin/time; oom_kill counts the processes the kernel killed in the cgroup.
+# The cgroup of this session (cgroup v2). This machine's kernel (5.15) has no memory.peak, so the
+# build's own peak comes from /usr/bin/time; oom_kill counts the processes the kernel killed.
 cgroup="/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup 2>/dev/null || true)"
-oom_kills() { awk '$1 == "oom_kill" { print $2 }' "$cgroup/memory.events" 2>/dev/null || echo "?"; }
+oom_kills() {
+  awk '$1 == "oom_kill" { n = $2 } END { print (n == "" ? "?" : n) }' "$cgroup/memory.events" 2>/dev/null || echo "?"
+}
 oom_before="$(oom_kills)"
 
 shutdown_servers() {
-  "$DOTNET" build-server shutdown >/dev/null 2>&1 || true
+  "$DOTNET" build-server shutdown >/dev/null 2>&1 9>&- || true
   echo "dotnet-local: oom_kill before $oom_before, after $(oom_kills)." >&2
 }
 trap shutdown_servers EXIT
 
-flags=(-m:1 -nodeReuse:false -p:UseSharedCompilation=false -p:RestoreLockedMode=true)
-if [ -x /usr/bin/time ]; then
-  /usr/bin/time -f "dotnet-local: maximum resident set size %M KB" "$DOTNET" "$command" "${flags[@]}" "$@"
+flags=(-m:1 -nodeReuse:false -p:UseSharedCompilation=false)
+if [ "$command" = lock ]; then
+  command=restore
+  flags+=(--use-lock-file --force-evaluate)
 else
-  "$DOTNET" "$command" "${flags[@]}" "$@"
+  flags+=(-p:RestoreLockedMode=true)
+fi
+
+# The children do not inherit the lock (9>&-): a process left behind must not hold it.
+if [ -x /usr/bin/time ]; then
+  /usr/bin/time -f "dotnet-local: maximum resident set size %M KB" "$DOTNET" "$command" "${flags[@]}" "$@" 9>&-
+else
+  "$DOTNET" "$command" "${flags[@]}" "$@" 9>&-
 fi
