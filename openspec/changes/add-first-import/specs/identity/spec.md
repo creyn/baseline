@@ -91,9 +91,14 @@ Every response SHALL carry the Content Security Policy, `Strict-Transport-Securi
 
 ### Requirement: Identifiers in logs
 
-Every log entry SHALL carry `userId`, `docId` and `verId` where they apply, and the trace context, and MUST NOT carry the `oid`, an e-mail address or any content of a document ([ADR-0015](../../../../../docs/adr/0015-internal-user-id-and-log-identifiers.md)).
+Every log entry, request telemetry item and error report SHALL carry `userId`, `docId` and `verId` where they apply, and the trace context, and MUST NOT carry the `oid`, an e-mail address, the `Cookie` or `Set-Cookie` header, or any content of a document ([ADR-0015](../../../../../docs/adr/0015-internal-user-id-and-log-identifiers.md)).
 
 #### Scenario: A failed sign-in
 
 - **WHEN** a sign-in fails
 - **THEN** the log entry has the error and the trace context, and no `oid` or e-mail address
+
+#### Scenario: The cookie before consent
+
+- **WHEN** a request with the session cookie that holds the `oid` is logged, or fails with an error report
+- **THEN** neither the request telemetry nor the error report holds the `Cookie` header, and no response's `Set-Cookie` header is recorded

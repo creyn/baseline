@@ -32,12 +32,12 @@ Every part of it is decided in an ADR. This change says what is built now, in wh
 
 - `extraction-contracts`: the messages `CheckRequested` and `Blocked`; the manifest gets the kept regions and the hash of the original.
 - `deployment`: the new resources, identities, alerts and smoke test.
-- `review-contract`: the contract file holds the new calls too, and names the cookie and the antiforgery header (task 7.3 of the archived change). The review calls themselves are implemented as they are.
-- `review-screen`: the UI gets the antiforgery token from `GET /api/me`.
+- `review-contract`: the contract file holds the new calls too, names the cookie and the antiforgery header (task 7.3 of the archived change), and returns dates read from a document with their printed offset. The review calls themselves are implemented as they are.
+- `review-screen`: the UI gets the antiforgery token from `GET /api/me`, and the date is shown as printed, as on the results list.
 
 ## Scope
 
-In scope: everything above, for the owner as the only user (see the design, open questions 1 and 2).
+In scope: everything above, for the owner as the only user (see the design, owner decisions 1 and 2).
 
 Out of scope, each a later change:
 
@@ -50,6 +50,6 @@ Out of scope, each a later change:
 
 ## Impact
 
-- No ADR is superseded. Where an ADR leaves a choice open, the [design](design.md) makes it. Two temporary deviations need the owner's approval: no deletion yet (G5, ADR-0010 point 9) and no drawing of mask boxes (ADR-0003 point 2). The design's open questions name them.
+- No ADR is superseded. Where an ADR leaves a choice open, the [design](design.md) makes it. The owner accepted two temporary deviations: no deletion yet (G5, ADR-0010 point 9) and no drawing of mask boxes (ADR-0003 point 2). The hash lookup of ADR-0006 (point 3) keeps its rule but becomes a `POST` with the hash in the body. The design's owner decisions name all three.
 - Gates: G1 through the browser masking, plain PNG pages and the checker; G2 by the region of every new resource; G3 through filters, RLS and a test; G4 because only approval sets `Approved` and the list reads only `Approved`; G6 through managed identities and a certificate in Key Vault. G5: the deletion this change does (failed versions and their blobs, ADR-0016) reaches SQL and every container; deleting a document or an account does not exist yet, which is why the owner is the only user.
 - New CI jobs for .NET (build, tests, migrations on an empty SQL Server container) and for the checker.

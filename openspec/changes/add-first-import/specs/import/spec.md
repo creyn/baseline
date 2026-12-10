@@ -96,12 +96,27 @@ The API SHALL count new versions per user and UTC day in SQL, in the transaction
 
 ### Requirement: A document already imported
 
-Before masking, the UI SHALL ask `GET /api/documents?originalSha256=…`. A known document SHALL be shown as already imported, with its newest version, and SHALL NOT be masked again unless the user chooses to.
+Before masking, the UI SHALL send the hash of the original in the body of `POST /api/documents/lookup`. The hash MUST NOT appear in any URL, because it is a fingerprint of a document. The API SHALL answer 200 with `{ "document": … }`: the user's document of that hash as the same item as in `GET /api/documents`, or `null`. A missing or malformed hash (not 64 lowercase hex characters) SHALL be 422 `/problems/invalid-lookup`. A known document SHALL be shown as already imported, with its newest version, and SHALL NOT be masked again unless the user chooses to.
 
 #### Scenario: The same PDF again
 
 - **WHEN** the user picks a file whose hash belongs to one of their documents
 - **THEN** the UI shows that document and its status before any masking
+
+#### Scenario: A file not imported yet
+
+- **WHEN** the hash belongs to none of the user's documents, or only to another user's
+- **THEN** the answer is 200 with `document: null`, the same in both cases
+
+#### Scenario: The hash stays out of URLs
+
+- **WHEN** the UI looks up a file
+- **THEN** no request URL holds the hash, and the request carries the antiforgery token
+
+#### Scenario: A malformed hash
+
+- **WHEN** the body has no `originalSha256`, or one that is not 64 lowercase hex characters
+- **THEN** the answer is 422 `/problems/invalid-lookup` and nothing is read
 
 ### Requirement: The list of documents and their status
 

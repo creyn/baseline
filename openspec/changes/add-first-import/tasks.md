@@ -10,13 +10,13 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 - [ ] 2.1 `messages.v1`: `CheckRequested` and `Blocked` with `regions` (`page`, `x`, `y`, `w`, `h`, `rule`); examples
 - [ ] 2.2 `manifest.v1`: `keptRegions` (one list per page, `kind`, fractions) and `originalSha256`; a check that the lists match `order`; examples
-- [ ] 2.3 `api.v1.openapi.json`: `GET /me`, `POST /consent`, `GET /documents`, `POST /documents`, `GET /results`, `GET /health` (under `servers` `/api`), with their problem types (403, 409, 413, 422, 429, 503 with `Retry-After`) and examples; the UI's zod schemas parse them
+- [ ] 2.3 `api.v1.openapi.json`: `GET /me`, `POST /consent`, `GET /documents`, `POST /documents`, `POST /documents/lookup`, `GET /results` (with `collectedHasTime`), `GET /health` (under `servers` `/api`), with their problem types (`/problems/invalid-lookup`, 403, 409, 413, 422, 429, 503 with `Retry-After`) and examples; the UI's zod schemas parse them
 
 ## 3. API skeleton
 
 - [ ] 3.1 `services/api` solution, `GET /api/health`, problem details, the security headers, `index.html` for the UI's routes
 - [ ] 3.2 One image with the UI build; CI job for build and tests (actions pinned)
-- [ ] 3.3 OpenTelemetry to Application Insights with `userId`, `docId`, `verId` and the trace context; query strings dropped from request telemetry
+- [ ] 3.3 OpenTelemetry to Application Insights with `userId`, `docId`, `verId` and the trace context; query strings and the `Cookie` and `Set-Cookie` headers dropped from request telemetry and error reports, with a test
 - [ ] 3.4 A test that every mapped route is in the contract
 
 ## 4. SQL
@@ -47,7 +47,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 - [ ] 7.1 `POST /api/documents`: 413, validation before decoding (stored entries, plain PNG, hashes, manifest), the version rules with 200, 202 and 409, `incoming`, `CheckRequested` after the commit, deletion of failed versions' blobs
 - [ ] 7.2 The daily limit in the version transaction (UTC day, conditional update); 429
-- [ ] 7.3 `GET /api/documents` and `GET /api/documents?originalSha256=…`
+- [ ] 7.3 `GET /api/documents` and `POST /api/documents/lookup` (the hash in the body; 200 with the list's item or `document: null`; 422 for a malformed hash)
 - [ ] 7.4 Tests: retry of a lost response, two first imports at once, two uploads at once, a retry after `Failed`, the limit with parallel uploads, every refused input
 
 ## 8. Masking in the browser
@@ -61,7 +61,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 - [ ] 9.1 Pick a file, the hash lookup, masking with progress
 - [ ] 9.2 The masked pages: send or give up
 - [ ] 9.3 The documents page with status, polling, the regions of a blocked version, the link to review
-- [ ] 9.4 Diagram scripts: U2 (one `POST /api/documents`, polling `GET /api/documents`) and U4 (the same call instead of `POST /documents/{docId}/versions`)
+- [ ] 9.4 Diagram scripts: U2 (`POST /api/documents/lookup` instead of the `GET` with the hash, one `POST /api/documents`, polling `GET /api/documents`), U4 (the same call instead of `POST /documents/{docId}/versions`) and U9 (the lookup)
 
 ## 10. Checker
 
@@ -79,12 +79,12 @@ One pull request per group, in this order. Each starts with its reviewer run and
 - [ ] 12.1 `GET …/review` and `POST …/approve` as in `review-contract`, with the computed flag
 - [ ] 12.2 `docs/data-model.md` (task 7.2 of the archived add-review-screen): the state of each unread place, the origin of an entered result, the page of a result
 - [ ] 12.3 U3 diagram script (task 7.1 of the archived add-review-screen, issue #57)
-- [ ] 12.4 The UI uses the API in production; the mock stays for tests and `npm run dev`
+- [ ] 12.4 The UI uses the API in production; the mock stays for tests and `npm run dev`; the "to check" about the printed offset in `web/src/form/collectedAt.ts` is dropped
 
 ## 13. Approved results
 
 - [ ] 13.1 `GET /api/results` with the G4 filter; tests with `PendingReview`, `Approved` and `Archived` versions
-- [ ] 13.2 The results page in the UI
+- [ ] 13.2 The results page in the UI, the date as printed as on the review screen, with a test in another time zone
 
 ## 14. Sweeper
 

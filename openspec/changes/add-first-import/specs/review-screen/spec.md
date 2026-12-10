@@ -1,3 +1,14 @@
+## ADDED Requirements
+
+### Requirement: The date as printed
+
+The review screen SHALL show `collectedAt` as printed: the day, and the time only when `collectedHasTime` is true, as the instant carries them in the laboratory's zone, without converting to the browser's zone. The results list shows it the same way (spec `results-list`).
+
+#### Scenario: A user in another time zone
+
+- **WHEN** a result has `collectedAt` 2026-04-10T07:25:00+02:00 with a time, and the browser is in UTC
+- **THEN** the date field shows 2026-04-10 07:25
+
 ## MODIFIED Requirements
 
 ### Requirement: Approve with the rowVersion shown
