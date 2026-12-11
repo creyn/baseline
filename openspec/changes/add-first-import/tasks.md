@@ -14,8 +14,8 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 ## 3. API skeleton
 
-- [ ] 3.1 `services/api` solution, `GET /api/health`, problem details, the security headers, `index.html` for the UI's routes; `Directory.Build.props` with `RestorePackagesWithLockFile` and the committed `packages.lock.json`; unit tests in `*.Tests`, container tests in `*.IntegrationTests` (AGENTS.md, ".NET on the small machine"); the peak memory of the first local build reported
-- [ ] 3.2 One image with the UI build; CI job for build and tests (actions pinned), restoring in locked mode
+- [ ] 3.1 `services/api` solution, `GET /api/health`, problem details, the security headers, `index.html` for the UI's routes; `Directory.Build.props` with `RestorePackagesWithLockFile` and the committed `packages.lock.json`; unit tests in `*.Tests`, container tests in `*.IntegrationTests` (AGENTS.md, ".NET on the small machine"); the peak memory of the first local build reported; check that the real `dotnet test` accepts the flags of `tools/dotnet-local.sh`
+- [ ] 3.2 One image with the UI build; CI job for build and tests (actions pinned), restoring in locked mode; a CI check that every `*.csproj` has its own `packages.lock.json`
 - [ ] 3.3 OpenTelemetry to Application Insights with `userId`, `docId`, `verId` and the trace context; query strings and the `Cookie` and `Set-Cookie` headers dropped from request telemetry and error reports, with a test
 - [ ] 3.4 A test that every mapped route is in the contract
 

@@ -4,10 +4,10 @@
 #   tools/dotnet-local.sh test services/api/Baseline.Api.Tests
 #   tools/dotnet-local.sh lock services/api   # writes packages.lock.json; only when a task adds or changes a package
 #
-# One build at a time: a second call waits for the lock instead of running next to the first, because
+# One build at a time: a second call waits for the lock (at most 30 minutes) instead of running next to the first, because
 # two builds on 4 GB without swap make the kernel kill a process. One build process, no build servers
 # left running, and the restore only from packages.lock.json. At the end it prints the memory the build
-# used and whether the kernel killed a process meanwhile.
+# used (its largest process) and whether the kernel killed a process meanwhile.
 set -euo pipefail
 
 DOTNET="${DOTNET:-$HOME/.dotnet/dotnet}"
@@ -27,7 +27,7 @@ case "$command" in
 esac
 
 # Locked mode without any lock file would not restrict the restore, so refuse until one exists.
-repo="$(cd "$(dirname "$0")/.." && pwd)"
+repo="${BASELINE_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
 if [ "$command" != lock ] && [ -z "$(git -C "$repo" ls-files '*packages.lock.json')" ]; then
   echo "dotnet-local: no packages.lock.json in the repository; run '$0 lock <project>' first." >&2
   exit 3
@@ -35,13 +35,18 @@ fi
 
 mkdir -p "$(dirname "$LOCK")"
 exec 9>"$LOCK"
+WAIT="${BASELINE_DOTNET_WAIT:-1800}"
 if ! flock -n 9; then
-  echo "dotnet-local: another .NET build is running; waiting for it." >&2
-  flock 9
+  echo "dotnet-local: another .NET build is running; waiting for it (at most $WAIT s)." >&2
+  if ! flock -w "$WAIT" 9; then
+    echo "dotnet-local: the other build still runs after $WAIT s; it may hang. Giving up." >&2
+    exit 4
+  fi
 fi
 
 # The cgroup of this session (cgroup v2). This machine's kernel (5.15) has no memory.peak, so the
-# build's own peak comes from /usr/bin/time; oom_kill counts the processes the kernel killed.
+# peak comes from /usr/bin/time: the largest single process (MSBuild, or the testhost of dotnet test),
+# not the sum. oom_kill counts the processes the kernel killed.
 cgroup="/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup 2>/dev/null || true)"
 oom_kills() {
   awk '$1 == "oom_kill" { n = $2 } END { print (n == "" ? "?" : n) }' "$cgroup/memory.events" 2>/dev/null || echo "?"
@@ -64,7 +69,8 @@ fi
 
 # The children do not inherit the lock (9>&-): a process left behind must not hold it.
 if [ -x /usr/bin/time ]; then
-  /usr/bin/time -f "dotnet-local: maximum resident set size %M KB" "$DOTNET" "$command" "${flags[@]}" "$@" 9>&-
+  /usr/bin/time -f "dotnet-local: the largest process used at most %M KB" "$DOTNET" "$command" "${flags[@]}" "$@" 9>&-
 else
+  echo "dotnet-local: peak memory unknown: install the time package." >&2
   "$DOTNET" "$command" "${flags[@]}" "$@" 9>&-
 fi

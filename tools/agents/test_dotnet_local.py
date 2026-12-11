@@ -26,7 +26,11 @@ class DotnetLocal(unittest.TestCase):
         with open(fake, 'w') as f:
             f.write(FAKE)
         os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
-        self.env = dict(os.environ, DOTNET=fake, LOG=self.log,
+        # An empty repository of its own, so the tests do not depend on this one's lock files.
+        self.repo = os.path.join(self.dir, 'repo')
+        os.mkdir(self.repo)
+        subprocess.run(['git', 'init', '-q', self.repo], check=True)
+        self.env = dict(os.environ, DOTNET=fake, LOG=self.log, BASELINE_REPO=self.repo,
                         BASELINE_DOTNET_LOCK=os.path.join(self.dir, 'lock'))
 
     def run_script(self, *args):
@@ -37,10 +41,11 @@ class DotnetLocal(unittest.TestCase):
         with open(self.log) as f:
             return [line.split() for line in f]
 
-    def has_lock_files(self):
-        listed = subprocess.run(['git', 'ls-files', '*packages.lock.json'], capture_output=True, text=True,
-                                cwd=os.path.dirname(SCRIPT))
-        return bool(listed.stdout.strip())
+    def add_lock_file(self):
+        project = os.path.join(self.repo, 'Some.Tests')
+        os.mkdir(project)
+        open(os.path.join(project, 'packages.lock.json'), 'w').close()
+        subprocess.run(['git', '-C', self.repo, 'add', '.'], check=True)
 
     def test_lock_writes_the_lock_file_without_locked_mode(self):
         process = self.run_script('lock', 'Some.Project')
@@ -50,12 +55,32 @@ class DotnetLocal(unittest.TestCase):
                                                '--use-lock-file', '--force-evaluate', 'Some.Project'])
 
     def test_refuses_to_build_before_any_lock_file_exists(self):
-        if self.has_lock_files():
-            self.skipTest('the repository has lock files')
         process = self.run_script('build')
         _, err = process.communicate(timeout=30)
         self.assertEqual(process.returncode, 3)
         self.assertIn('lock', err)
+        self.assertEqual(self.lines(), [])
+
+    def test_builds_in_locked_mode_once_a_lock_file_exists(self):
+        self.add_lock_file()
+        process = self.run_script('test', 'Some.Tests')
+        _, err = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 0, err)
+        self.assertEqual(self.lines()[0][2:], ['test', '-m:1', '-nodeReuse:false', '-p:UseSharedCompilation=false',
+                                               '-p:RestoreLockedMode=true', 'Some.Tests'])
+
+    def test_gives_up_when_the_other_build_does_not_end(self):
+        self.env['BASELINE_DOTNET_WAIT'] = '0'
+        ready = os.path.join(self.dir, 'ready')
+        holder = subprocess.Popen(['flock', self.env['BASELINE_DOTNET_LOCK'], 'sh', '-c', f'touch {ready}; sleep 2'])
+        deadline = time.time() + 10
+        while not os.path.exists(ready) and time.time() < deadline:
+            time.sleep(0.02)
+        process = self.run_script('lock')
+        _, err = process.communicate(timeout=30)
+        holder.wait(timeout=30)
+        self.assertEqual(process.returncode, 4)
+        self.assertIn('Giving up', err)
         self.assertEqual(self.lines(), [])
 
     def test_a_second_call_waits_for_the_first(self):
