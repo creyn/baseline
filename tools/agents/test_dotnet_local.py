@@ -72,13 +72,14 @@ class DotnetLocal(unittest.TestCase):
     def test_gives_up_when_the_other_build_does_not_end(self):
         self.env['BASELINE_DOTNET_WAIT'] = '0'
         ready = os.path.join(self.dir, 'ready')
-        holder = subprocess.Popen(['flock', self.env['BASELINE_DOTNET_LOCK'], 'sh', '-c', f'touch {ready}; sleep 2'])
+        holder = subprocess.Popen(['flock', self.env['BASELINE_DOTNET_LOCK'], 'sh', '-c', 'touch "$1"; sleep 30', 'sh', ready])
+        self.addCleanup(holder.wait, 30)
+        self.addCleanup(holder.kill)
         deadline = time.time() + 10
         while not os.path.exists(ready) and time.time() < deadline:
             time.sleep(0.02)
         process = self.run_script('lock')
         _, err = process.communicate(timeout=30)
-        holder.wait(timeout=30)
         self.assertEqual(process.returncode, 4)
         self.assertIn('Giving up', err)
         self.assertEqual(self.lines(), [])

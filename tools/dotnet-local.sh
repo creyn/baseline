@@ -27,7 +27,12 @@ case "$command" in
 esac
 
 # Locked mode without any lock file would not restrict the restore, so refuse until one exists.
+# BASELINE_REPO exists only for the script's tests; agents never set it.
 repo="${BASELINE_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
+if ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
+  echo "dotnet-local: $repo is not a Git repository." >&2
+  exit 3
+fi
 if [ "$command" != lock ] && [ -z "$(git -C "$repo" ls-files '*packages.lock.json')" ]; then
   echo "dotnet-local: no packages.lock.json in the repository; run '$0 lock <project>' first." >&2
   exit 3
@@ -36,6 +41,10 @@ fi
 mkdir -p "$(dirname "$LOCK")"
 exec 9>"$LOCK"
 WAIT="${BASELINE_DOTNET_WAIT:-1800}"
+if ! [[ $WAIT =~ ^[0-9]+$ ]]; then
+  echo "dotnet-local: BASELINE_DOTNET_WAIT must be a number of seconds." >&2
+  exit 2
+fi
 if ! flock -n 9; then
   echo "dotnet-local: another .NET build is running; waiting for it (at most $WAIT s)." >&2
   if ! flock -w "$WAIT" 9; then
