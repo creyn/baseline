@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Baseline API: review (U3)",
+    "title": "Baseline API: sign-in, import, review and results",
     "version": "1.0",
-    "description": "Only the calls of the review screen (U3): read the version under review and approve it. v1 is a draft until the first release (contracts/README.md). Sequence: docs/sequences/03-review.svg. Every call needs the session cookie (ADR-0010); a call without it gets 401. A document or version of another user is a 404 (G3). The read uses SQL only. No call here returns the words or an image of a page. A malformed request is 400, a broken rule of the review is 422."
+    "description": "The calls of the UI: who is signed in (GET /me), consent, the list of documents and the import (U1, U2), the review of a version and its approval (U3), the approved results, and the health check. v1 is a draft until the first release (contracts/README.md). Sequences: docs/sequences. Every call except GET /me and GET /health needs the session cookie __Host-baseline-session (ADR-0010); a call without it gets 401. Every call except GET /me, POST /consent and GET /health also needs consent to the current text version, or it gets 403. Every POST needs the antiforgery token in X-Antiforgery-Token (ADR-0013), or it gets 400 /problems/antiforgery-token. A document or version of another user is a 404 (G3). No call here returns the words or an image of a page. A malformed request is 400, a broken rule is 422. A date read from a document is returned with the offset it was stored with. The paths are written without the prefix /api (servers)."
   },
   "servers": [
     {
@@ -69,6 +69,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ConsentRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -114,14 +117,7 @@
             }
           },
           {
-            "name": "X-Antiforgery-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "The ASP.NET antiforgery token (ADR-0013, point 1). The header name is a placeholder (to check). Where the UI gets the token is not in ADR-0013 (to check)."
+            "$ref": "#/components/parameters/AntiforgeryToken"
           }
         ],
         "requestBody": {
@@ -165,6 +161,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ConsentRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -196,6 +195,432 @@
           }
         }
       }
+    },
+    "/me": {
+      "get": {
+        "operationId": "getMe",
+        "summary": "Who is signed in, whether consent is needed, and the antiforgery token.",
+        "description": "Works without a session: then signedIn is false and there is no token. The token is tied to the session identity, so the UI asks again after consent. No user id, no oid and no e-mail address is returned.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The state of the session.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/consent": {
+      "post": {
+        "operationId": "giveConsent",
+        "summary": "Give consent to a text version; creates the user (ADR-0010).",
+        "description": "Idempotent: a second call for the same person and version, also at the same time, answers as the first. Creates the User and Consent rows in one transaction and issues the session cookie again (Set-Cookie). The token the UI holds belongs to the old session, so the UI must read GET /me for a new one before its next POST. A person who does not consent leaves nothing stored.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AntiforgeryToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consent is stored.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "The session cookie __Host-baseline-session, issued again with the user id and without the oid. The old antiforgery token no longer matches the session: the UI must call GET /me for a new one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or the antiforgery token is missing or wrong. Nothing was written.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AntiforgeryProblem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "description": "The text version is not the current one. Nothing was written.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidConsentProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/documents": {
+      "get": {
+        "operationId": "listDocuments",
+        "summary": "The user's documents with the status of the newest version.",
+        "description": "Newest change first. The UI polls it while a version is Uploaded.",
+        "responses": {
+          "200": {
+            "description": "The list, empty for a new user.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConsentRequired"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "importDocument",
+        "summary": "Import one ZIP of masked pages as a new version.",
+        "description": "The body is the ZIP of the manifest and the pages (manifest.v1), with the content type application/zip. The API validates it without decoding any image, stores it, and writes CheckRequested after the commit. The same ZIP again returns the live version it made (200). A version still Uploaded refuses a new one (409). Above the daily limit, 429. The hash of the original is in the manifest, never in a URL. Once the version is committed the answer is 202, even if sending CheckRequested fails: the sweeper sends it again. A 500 or 503 means nothing was written, so the UI may send the same ZIP again.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AntiforgeryToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The same ZIP was sent before: the live version it made. Nothing new was stored and the call did not count against the daily limit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedVersion"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A new version, Uploaded. The answer is 202 once the version is committed, even if sending CheckRequested failed: the sweeper sends it again.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The antiforgery token is missing or wrong. Nothing was written.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AntiforgeryProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConsentRequired"
+          },
+          "409": {
+            "description": "A version of this document is still Uploaded (also the loser of two parallel uploads). Nothing was stored.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionInProgressProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is over the upload limit (50 MB, a starting value in configuration). The API maps the request-too-large exception of Kestrel to /problems/payload-too-large. The ingress may answer first with a 413 that has no body, so the UI also accepts a 413 without a body.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayloadTooLargeProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The content type is not application/zip. Nothing was read. A generic problem (type about:blank), as ASP.NET Core answers it.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The upload breaks a rule. The problem names the rule and no content. Nothing was stored.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidUploadProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The daily limit of new versions is reached (UTC day). Nothing was stored.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyLimitProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/documents/lookup": {
+      "post": {
+        "operationId": "lookupDocument",
+        "summary": "Is a file already imported? Before masking.",
+        "description": "A POST with the hash in the body, never in a URL, because the hash of an original is a fingerprint of a document (ADR-0015, point 4). A hash of another user, or an unknown one, is document null: the same answer. Nothing caches it. The API checks in this order: the antiforgery token (400 /problems/antiforgery-token); a body that is a JSON object with no unknown field (400 /problems/invalid-request); then originalSha256, present and 64 lowercase hex characters (422 /problems/invalid-lookup). So a missing or malformed hash is always 422, never 400.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AntiforgeryToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The document of that hash, or null.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The antiforgery token is missing or wrong, or the body is not JSON or has an unknown field. A missing or malformed hash is 422, not this. Nothing was read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AntiforgeryProblem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConsentRequired"
+          },
+          "422": {
+            "description": "The hash is missing or is not 64 lowercase hex characters. Nothing was read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidLookupProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/results": {
+      "get": {
+        "operationId": "listResults",
+        "summary": "Every result of the user's Approved versions, newest collectedAt first (G4).",
+        "description": "Only Approved versions: a version under review, Archived or Superseded is never listed. No paging. collectedAt has the offset it was stored with, and the UI shows it as printed.",
+        "responses": {
+          "200": {
+            "description": "The list, empty when no version is approved.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConsentRequired"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "The API is up.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The API answers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -203,8 +628,8 @@
       "session": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "baseline_session",
-        "description": "The HTTP-only session cookie set by the sign-in (ADR-0010). Its real name is set by the sign-in change (to check). No token is ever in the browser."
+        "name": "__Host-baseline-session",
+        "description": "The HTTP-only session cookie set by the sign-in (ADR-0010): Secure, SameSite=Lax, path /, 8 hours, extended by every request. No token is ever in the browser."
       }
     },
     "responses": {
@@ -239,7 +664,7 @@
         }
       },
       "Unavailable": {
-        "description": "A service the call needs is down. Nothing was written; the UI may retry.",
+        "description": "A service the call needs is down, for example the database while it wakes. Nothing was written; the UI may retry after the time in Retry-After.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -249,10 +674,21 @@
         },
         "headers": {
           "Retry-After": {
-            "description": "Seconds to wait. May be absent.",
+            "required": true,
+            "description": "Seconds to wait. Always present on a 503.",
             "schema": {
               "type": "integer",
               "minimum": 0
+            }
+          }
+        }
+      },
+      "ConsentRequired": {
+        "description": "The person is signed in but has not given consent to the current text version. Nothing was read or written.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ConsentRequiredProblem"
             }
           }
         }
@@ -1018,6 +1454,690 @@
           }
         },
         "additionalProperties": false
+      },
+      "ConsentRequiredProblem": {
+        "description": "403. The person is signed in and has not consented to the current text version. Every call except GET /me, POST /consent and sign-out answers it. Nothing was read or written.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/consent-required"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 403
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "VersionInProgressProblem": {
+        "description": "409. A version of the document is still Uploaded. The UI shows its status and polls GET /documents. docId and verId are the version in progress.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "docId",
+          "verId"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/version-in-progress"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 409
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "docId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "verId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayloadTooLargeProblem": {
+        "description": "413. The body is over the upload limit. The API did not read it. The UI also accepts a 413 with no body.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/payload-too-large"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 413
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UploadRule": {
+        "description": "The rule an upload broke (spec import). A name, never content.",
+        "enum": [
+          "notAZip",
+          "compressedEntry",
+          "tooManyPages",
+          "unknownFile",
+          "notAPng",
+          "pageTooLarge",
+          "pageNotPlain",
+          "pageHasExtraChunk",
+          "pageHashMismatch",
+          "manifestInvalid",
+          "manifestVersionUnknown",
+          "regionUnknownPage"
+        ]
+      },
+      "InvalidUploadProblem": {
+        "description": "422. The upload breaks a rule. rule names it; no content of the document is returned. Nothing was stored.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "rule"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/invalid-upload"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 422
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/UploadRule"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DailyLimitProblem": {
+        "description": "429. The user has made the daily number of new versions (UTC day). Nothing was stored; the same ZIP of an existing version does not count.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/daily-limit"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 429
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InvalidLookupProblem": {
+        "description": "422. originalSha256 is missing or is not 64 lowercase hex characters, in a body that is a JSON object with no unknown field. Nothing was read.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/invalid-lookup"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 422
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InvalidConsentProblem": {
+        "description": "422. The text version is not the current one. Nothing was written.",
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "const": "/problems/invalid-consent"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": 422
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MeResponse": {
+        "description": "The state of the session. Without a session: signedIn false, consentRequired false, antiforgeryToken null. Signed in: a token, and consentRequired true until consent to the current text version is given. It holds no user id, no oid and no e-mail address.",
+        "type": "object",
+        "required": [
+          "signedIn",
+          "consentRequired",
+          "antiforgeryToken"
+        ],
+        "properties": {
+          "signedIn": {
+            "type": "boolean"
+          },
+          "consentRequired": {
+            "type": "boolean"
+          },
+          "antiforgeryToken": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "signedIn": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "antiforgeryToken": {
+                  "type": "string"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "consentRequired": {
+                  "const": false
+                },
+                "antiforgeryToken": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "TextVersion": {
+        "description": "The version of the consent text, as in the UI's locale file.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "ConsentRequest": {
+        "type": "object",
+        "required": [
+          "textVersion"
+        ],
+        "properties": {
+          "textVersion": {
+            "$ref": "#/components/schemas/TextVersion"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConsentResponse": {
+        "description": "The stored consent. A repeat answers with the first givenAt.",
+        "type": "object",
+        "required": [
+          "textVersion",
+          "givenAt"
+        ],
+        "properties": {
+          "textVersion": {
+            "$ref": "#/components/schemas/TextVersion"
+          },
+          "givenAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FailReason": {
+        "description": "Version.FailReason (docs/data-model.md). timeout is set by the sweeper.",
+        "enum": [
+          "integrity",
+          "check_error",
+          "extract_invalid",
+          "extract_error",
+          "no_results",
+          "timeout"
+        ]
+      },
+      "BlockedRegion": {
+        "description": "A place the check blocked: the page number in order (from 1), fractions of the page as in the manifest, and the code of the rule that fired. No text.",
+        "type": "object",
+        "required": [
+          "page",
+          "x",
+          "y",
+          "w",
+          "h",
+          "rule"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "w": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "h": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "rule": {
+            "description": "The code of the rule that fired, as in the Blocked message of messages.v1.",
+            "enum": [
+              "ink",
+              "not_a_date",
+              "pesel",
+              "long_number",
+              "person_line"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DocumentItem": {
+        "description": "A document with its newest version: status, verId, the time of the last change, failReason when Failed (else null), regions when Blocked (else null). It holds no file name, no hash and no text of the document. regions has at most 100 entries (the checker merges overlapping regions and sends at most 100 per message).",
+        "type": "object",
+        "required": [
+          "docId",
+          "verId",
+          "status",
+          "changedAt",
+          "failReason",
+          "regions"
+        ],
+        "properties": {
+          "docId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "verId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VersionStatus"
+          },
+          "changedAt": {
+            "description": "When the newest version last changed: a system time in UTC.",
+            "$ref": "#/components/schemas/UtcInstant"
+          },
+          "failReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FailReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regions": {
+            "anyOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/BlockedRegion"
+                },
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "Failed"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "failReason": {
+                  "type": "string"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "failReason": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "Blocked"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "regions": {
+                  "type": "array"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "regions": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DocumentList": {
+        "description": "Newest change first.",
+        "type": "object",
+        "required": [
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentItem"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ImportedVersion": {
+        "description": "The live version made by an earlier upload of the same ZIP (200).",
+        "type": "object",
+        "required": [
+          "docId",
+          "verId",
+          "status"
+        ],
+        "properties": {
+          "docId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "verId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "status": {
+            "enum": [
+              "Uploaded",
+              "Blocked",
+              "PendingReview",
+              "Approved"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptedVersion": {
+        "description": "The new version (202).",
+        "type": "object",
+        "required": [
+          "docId",
+          "verId",
+          "status"
+        ],
+        "properties": {
+          "docId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "verId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "status": {
+            "const": "Uploaded"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LookupRequest": {
+        "type": "object",
+        "required": [
+          "originalSha256"
+        ],
+        "properties": {
+          "originalSha256": {
+            "$ref": "#/components/schemas/Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The hash of the original file. A fingerprint of a document: it travels only in a body (ADR-0015, point 4). A valid request is described here; a request whose hash does not match is answered 422 /problems/invalid-lookup, not 400."
+      },
+      "LookupResponse": {
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "description": "The user's document of that hash, or null. Null also for a hash that belongs to another user."
+      },
+      "ListedResult": {
+        "description": "One result of an Approved version. Names follow text.v1 and ReviewResult.",
+        "type": "object",
+        "required": [
+          "id",
+          "docId",
+          "name",
+          "value",
+          "unit",
+          "range",
+          "flagPrinted",
+          "flag",
+          "computedFlag",
+          "collectedAt",
+          "collectedHasTime"
+        ],
+        "properties": {
+          "id": {
+            "description": "LabResult.Id.",
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "docId": {
+            "$ref": "#/components/schemas/Uuidv7"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
+          },
+          "range": {
+            "$ref": "#/components/schemas/Range"
+          },
+          "flagPrinted": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 10
+          },
+          "flag": {
+            "description": "The laboratory's flag (LabFlag).",
+            "$ref": "#/components/schemas/Flag"
+          },
+          "computedFlag": {
+            "description": "Computed by code from the value and the range (ADR-0011), for numeric values only.",
+            "$ref": "#/components/schemas/Flag"
+          },
+          "collectedAt": {
+            "description": "With the offset it was stored with, never converted to UTC. Approval requires it, so it is never null here.",
+            "$ref": "#/components/schemas/Instant"
+          },
+          "collectedHasTime": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ResultsResponse": {
+        "description": "Newest collectedAt first. No paging.",
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedResult"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UtcInstant": {
+        "description": "A system time (not read from a document) in UTC: offset Z or +00:00.",
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|\\+00:00)$"
+      }
+    },
+    "parameters": {
+      "AntiforgeryToken": {
+        "name": "X-Antiforgery-Token",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "The ASP.NET antiforgery token (ADR-0013, points 1 and 7). The UI gets it from GET /me, keeps it in memory only, and asks again after consent, because the token is tied to the session identity."
       }
     }
   }

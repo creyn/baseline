@@ -1,0 +1,5 @@
+{
+  "type": "/problems/invalid-lookup",
+  "title": "The hash is missing or malformed",
+  "status": 422
+}

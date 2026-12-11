@@ -39,7 +39,7 @@ The UI SHALL send one ZIP, every entry stored without compression, with `manifes
 
 ### Requirement: The API checks the upload before it reads it
 
-`POST /api/documents` SHALL refuse a body over 50 MB with 413. It SHALL refuse with 422, before it decodes any image: a compressed entry, more than 200 pages, a file that is not a known name, a PNG over 25 megapixels, not 8-bit grayscale or RGB, or with any chunk other than `IHDR`, `IDAT` and `IEND`, a page whose hash differs from its name, a manifest that does not validate or whose regions name no page of `order`. A 422 SHALL name the rule and no content, and nothing SHALL be stored. These limits are starting values in configuration.
+`POST /api/documents` SHALL refuse a body that is not `application/zip` with 415, and a body over 50 MB with 413. It SHALL refuse with 422, before it decodes any image: a compressed entry, more than 200 pages, a file that is not a known name, a PNG over 25 megapixels, not 8-bit grayscale or RGB, or with any chunk other than `IHDR`, `IDAT` and `IEND`, a page whose hash differs from its name, a manifest that does not validate or whose regions name no page of `order`. A 422 SHALL name the rule by its code and carry no content, and nothing SHALL be stored. The codes are `notAZip`, `compressedEntry`, `tooManyPages`, `unknownFile`, `notAPng`, `pageTooLarge`, `pageNotPlain`, `pageHasExtraChunk`, `pageHashMismatch`, `manifestInvalid`, `manifestVersionUnknown` and `regionUnknownPage`; a new code SHALL be added here and to the contract before the API answers it. These limits are starting values in configuration.
 
 #### Scenario: A huge PNG
 
@@ -96,7 +96,7 @@ The API SHALL count new versions per user and UTC day in SQL, in the transaction
 
 ### Requirement: A document already imported
 
-Before masking, the UI SHALL send the hash of the original in the body of `POST /api/documents/lookup`. The hash MUST NOT appear in any URL, because it is a fingerprint of a document. The API SHALL answer 200 with `{ "document": … }`: the user's document of that hash as the same item as in `GET /api/documents`, or `null`. A missing or malformed hash (not 64 lowercase hex characters) SHALL be 422 `/problems/invalid-lookup`. A known document SHALL be shown as already imported, with its newest version, and SHALL NOT be masked again unless the user chooses to.
+Before masking, the UI SHALL send the hash of the original in the body of `POST /api/documents/lookup`. The hash MUST NOT appear in any URL, because it is a fingerprint of a document. The API SHALL answer 200 with `{ "document": … }`: the user's document of that hash as the same item as in `GET /api/documents`, or `null`. A missing or malformed hash (not 64 lowercase hex characters) SHALL be 422 `/problems/invalid-lookup`; a body that is not JSON or has an unknown field is 400, as for every call. A known document SHALL be shown as already imported, with its newest version, and SHALL NOT be masked again unless the user chooses to.
 
 #### Scenario: The same PDF again
 

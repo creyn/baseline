@@ -2,7 +2,7 @@
 
 ### Requirement: Messages of the extraction path
 
-The contracts SHALL define `CheckRequested` (queue `check`), `ExtractRequested` (queue `extract`), and `Blocked`, `Extracted` and `Failed` (queue `status`). `Blocked` MUST carry `regions`, each with `page` (the position in `order`, from 1), `x`, `y`, `w`, `h` as fractions of the page, and `rule`, the code of the rule that fired, and nothing else about the page. `Failed` MUST carry a `reason`: one of `integrity`, `check_error`, `extract_invalid`, `extract_error`, `no_results`.
+The contracts SHALL define `CheckRequested` (queue `check`), `ExtractRequested` (queue `extract`), and `Blocked`, `Extracted` and `Failed` (queue `status`). `Blocked` MUST carry `regions`, each with `page` (the position in `order`, from 1), `x`, `y`, `w`, `h` as fractions of the page, and `rule`, the code of the rule that fired (`ink`, `not_a_date`, `pesel`, `long_number` or `person_line`; a new code is added here before the checker sends it), and nothing else about the page. `Failed` MUST carry a `reason`: one of `integrity`, `check_error`, `extract_invalid`, `extract_error`, `no_results`.
 
 #### Scenario: An unknown reason
 

@@ -2,5 +2,24 @@
   "schemaVersion": "1.0",
   "order": [
     "aff0b30059ed8c3c4b213d0ebc84b75a579a0ddd063e56544e43f57775a42f94"
-  ]
+  ],
+  "keptRegions": [
+    [
+      {
+        "kind": "date",
+        "x": 0.6,
+        "y": 0.08,
+        "w": 0.25,
+        "h": 0.03
+      },
+      {
+        "kind": "table",
+        "x": 0.08,
+        "y": 0.3,
+        "w": 0.84,
+        "h": 0.5
+      }
+    ]
+  ],
+  "originalSha256": "3c6e0b8a9c15224a8228b9a98ca1531d9f4b5e1a3b7c2d8e9f0a1b2c3d4e5f60"
 }

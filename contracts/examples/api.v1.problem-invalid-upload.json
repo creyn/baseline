@@ -1,0 +1,6 @@
+{
+  "type": "/problems/invalid-upload",
+  "title": "The upload breaks a rule",
+  "status": 422,
+  "rule": "pageHashMismatch"
+}

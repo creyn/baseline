@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/creyn/baseline/contracts/manifest.v1.schema.json",
-  "title": "ZIP manifest (minimal)",
-  "description": "manifest.json inside a version's ZIP. order lists the page hashes in page order; each has a file pages/{sha256}.png in the same ZIP. The checker change adds the other fields (keptRegions, originalSha256), as drawn in U2.",
+  "title": "ZIP manifest",
+  "description": "manifest.json inside a version's ZIP. order lists the page hashes in page order; each has a file pages/{sha256}.png in the same ZIP. keptRegions has one list per page, in the order of order: the regions where text may stay. The number of lists must equal the number of pages; JSON Schema cannot say that, so manifest_checks.py does (the API implements the same rule; manifest_cases.json holds the cases). Regions carry no text.",
   "type": "object",
   "required": [
     "schemaVersion",
-    "order"
+    "order",
+    "keptRegions",
+    "originalSha256"
   ],
   "properties": {
     "schemaVersion": {
@@ -22,6 +24,57 @@
         "type": "string",
         "pattern": "^[0-9a-f]{64}$"
       }
+    },
+    "keptRegions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "kind",
+            "x",
+            "y",
+            "w",
+            "h"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "table",
+                "date"
+              ]
+            },
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "w": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "h": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "originalSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of the bytes of the original file, which never leaves the device. One PDF or one photo is one document in v1 (several photos as one document are out of scope). The API uses it to find the same document again."
     }
   },
   "additionalProperties": false
