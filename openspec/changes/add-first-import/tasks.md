@@ -40,7 +40,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 - [ ] 6.2 The session cookie, Data Protection keys in `keys` wrapped by Key Vault
 - [ ] 6.3 `GET /api/me`, `POST /api/consent` (idempotent, also at once), the cookie issued again with `userId`; 401 and 403 rules; `Consent:CurrentVersion` and its test against the locale file
 - [ ] 6.4 Antiforgery on every state-changing call and `POST /signout` (task 7.3 of the archived add-review-screen)
-- [ ] 6.5 UI: the consent screen (Polish text and version in the locale files; no promise of deletion that does not exist), the 401 redirect to `/signin`, the token from `GET /api/me` instead of the dev placeholder, read again after consent
+- [ ] 6.5 UI: the consent screen (Polish text and version in the locale files; no promise of deletion that does not exist), the 401 redirect to `/signin`, the token from `GET /api/me` instead of the dev placeholder, read again after consent; a 403 `/problems/consent-required` on any call leads to the consent screen (`web/src/api/client.ts`)
 - [ ] 6.6 U1 diagram script: the cookie name, `/api` prefix, the token in `GET /api/me`, the cookie with the `oid` before consent and `userId` after
 
 ## 7. Upload

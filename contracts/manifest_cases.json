@@ -1,5 +1,5 @@
 {
-  "description": "Named manifests with the UploadRule code a 422 must carry, or null when the manifest is valid. The rule order: an unknown major version, then the schema (manifest.v1.schema.json), then manifest_checks.py. The Python tests and the .NET API tests (task 7.4 of add-first-import) run the same cases.",
+  "description": "Named manifests with the UploadRule code a 422 must carry, or null when the manifest is valid. The rule order: an unknown major version, then the schema (manifest.v1.schema.json), then manifest_checks.py, which allows a region to overshoot the page edge by its EDGE_TOLERANCE (1e-9) for rounding. The Python tests and the .NET API tests (task 7.4 of add-first-import) run the same cases.",
   "cases": [
     {
       "name": "one page with two regions",
@@ -97,6 +97,72 @@
               "x": 0.08,
               "y": 0.3,
               "w": 0.84,
+              "h": 0.5
+            }
+          ]
+        ],
+        "originalSha256": "3c6e0b8a9c15224a8228b9a98ca1531d9f4b5e1a3b7c2d8e9f0a1b2c3d4e5f60"
+      }
+    },
+    {
+      "name": "a region at the right edge with a rounding error",
+      "expected": null,
+      "manifest": {
+        "schemaVersion": "1.0",
+        "order": [
+          "aff0b30059ed8c3c4b213d0ebc84b75a579a0ddd063e56544e43f57775a42f94"
+        ],
+        "keptRegions": [
+          [
+            {
+              "kind": "table",
+              "x": 0.9500320307495197,
+              "y": 0.3,
+              "w": 0.04996796925048047,
+              "h": 0.5
+            }
+          ]
+        ],
+        "originalSha256": "3c6e0b8a9c15224a8228b9a98ca1531d9f4b5e1a3b7c2d8e9f0a1b2c3d4e5f60"
+      }
+    },
+    {
+      "name": "a region at the bottom edge with a rounding error",
+      "expected": null,
+      "manifest": {
+        "schemaVersion": "1.0",
+        "order": [
+          "aff0b30059ed8c3c4b213d0ebc84b75a579a0ddd063e56544e43f57775a42f94"
+        ],
+        "keptRegions": [
+          [
+            {
+              "kind": "table",
+              "x": 0.3,
+              "y": 0.9500320307495197,
+              "w": 0.5,
+              "h": 0.04996796925048047
+            }
+          ]
+        ],
+        "originalSha256": "3c6e0b8a9c15224a8228b9a98ca1531d9f4b5e1a3b7c2d8e9f0a1b2c3d4e5f60"
+      }
+    },
+    {
+      "name": "a region beyond the edge by more than the tolerance",
+      "expected": "manifestInvalid",
+      "manifest": {
+        "schemaVersion": "1.0",
+        "order": [
+          "aff0b30059ed8c3c4b213d0ebc84b75a579a0ddd063e56544e43f57775a42f94"
+        ],
+        "keptRegions": [
+          [
+            {
+              "kind": "table",
+              "x": 0.95,
+              "y": 0.3,
+              "w": 0.050001,
               "h": 0.5
             }
           ]

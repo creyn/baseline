@@ -7,6 +7,12 @@ validated.
 """
 
 
+# Fractions the browser computes from a scaled page can overshoot the edge by a rounding error
+# (0.9500320307495197 + 0.04996796925048047 = 1.0000000000000002). A region reaches beyond the page
+# only past this tolerance; the .NET API uses the same value.
+EDGE_TOLERANCE = 1e-9
+
+
 def problems(manifest):
     """The UploadRule codes (openapi UploadRule) for a manifest that already passed manifest.v1.schema.json.
 
@@ -18,6 +24,6 @@ def problems(manifest):
         found.append('manifestInvalid')  # not one list of regions per page in order
     for regions in kept:
         for r in regions:
-            if r['x'] + r['w'] > 1 or r['y'] + r['h'] > 1:
+            if r['x'] + r['w'] > 1 + EDGE_TOLERANCE or r['y'] + r['h'] > 1 + EDGE_TOLERANCE:
                 found.append('manifestInvalid')  # a region reaches beyond the page
     return list(dict.fromkeys(found))
