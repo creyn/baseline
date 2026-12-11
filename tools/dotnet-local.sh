@@ -33,7 +33,7 @@ if ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
   echo "dotnet-local: $repo is not a Git repository." >&2
   exit 3
 fi
-if [ "$command" != lock ] && [ -z "$(git -C "$repo" ls-files '*packages.lock.json')" ]; then
+if [ "$command" != lock ] && [ -z "$(git -C "$repo" ls-files --cached --others --exclude-standard '*packages.lock.json')" ]; then
   echo "dotnet-local: no packages.lock.json in the repository; run '$0 lock <project>' first." >&2
   exit 3
 fi

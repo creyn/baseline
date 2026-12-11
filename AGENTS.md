@@ -72,5 +72,5 @@ python3 -m unittest discover -s evals/extraction  # offline evals: fake AI servi
 python3 -m unittest discover -s tools/smoke       # the smoke test's own parts; needs the extractor's requirements
 node --test 'spikes/**/*.test.mjs'   # the quotes are needed on Node 22
 (cd web && npm ci && npm run lint && npm run typecheck && npm test && npm run build)   # the UI; Node 22
-# .NET (once services/api exists): tools/dotnet-local.sh test <a *.Tests project>; see ".NET on the small machine"
+tools/dotnet-local.sh test services/api/Baseline.Api.Tests   # .NET; see ".NET on the small machine"
 ```

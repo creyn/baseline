@@ -68,6 +68,31 @@ jobs:
       - name: The image starts and finds its code and contracts
         run: docker run --rm --entrypoint python extractor:ci -c "import extractor.main, extractor.contracts as c; c.schema('text.v1'); from zoneinfo import ZoneInfo; ZoneInfo('Europe/Warsaw'); print('ok')"
 
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: services/api/global.json
+      # A lock file next to each project makes the locked restore below mean something.
+      - name: Every project has its own packages.lock.json
+        run: |
+          status=0
+          for project in $(git ls-files '*.csproj'); do
+            if [ ! -f "$(dirname "$project")/packages.lock.json" ]; then
+              echo "No packages.lock.json next to $project. Run tools/dotnet-local.sh lock <project>."
+              status=1
+            fi
+          done
+          exit $status
+      - run: dotnet restore services/api/Baseline.slnx --locked-mode
+      - run: dotnet build services/api/Baseline.slnx --no-restore --configuration Release
+      - run: dotnet test services/api/Baseline.slnx --no-build --configuration Release
+      - name: The API's image builds, with the UI in it (no push)
+        run: docker build -f services/api/Dockerfile -t api:ci .
+
   evals-offline:
     name: Extraction evals (offline)
     runs-on: ubuntu-latest
