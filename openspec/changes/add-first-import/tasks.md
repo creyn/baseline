@@ -16,7 +16,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 - [x] 3.1 `services/api` solution, `GET /api/health`, problem details, the security headers, `index.html` for the UI's routes; `Directory.Build.props` with `RestorePackagesWithLockFile` and the committed `packages.lock.json`; unit tests in `*.Tests`, container tests in `*.IntegrationTests` (AGENTS.md, ".NET on the small machine"); the peak memory of the first local build reported; check that the real `dotnet test` accepts the flags of `tools/dotnet-local.sh`
 - [x] 3.2 One image with the UI build; CI job for build and tests (actions pinned), restoring in locked mode; a CI check that every `*.csproj` has its own `packages.lock.json`
-- [ ] 3.3 OpenTelemetry to Application Insights with `userId`, `docId`, `verId` and the trace context; query strings and the `Cookie` and `Set-Cookie` headers dropped from request telemetry and error reports, with a test
+- [x] 3.3 OpenTelemetry to Application Insights with `userId`, `docId`, `verId` and the trace context; query strings and the `Cookie` and `Set-Cookie` headers dropped from request telemetry and error reports, with a test
 - [x] 3.4 A test that every mapped route is in the contract
 
 ## 4. SQL
@@ -29,7 +29,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 ## 5. Infrastructure
 
-- [ ] 5.1 Bicep: SQL server (Entra admin: the job's identity; firewall: Azure services) and database, Key Vault, the `keys` container, the API app with its two identities, the migration job, roles (a custom delete-only role on `clean`), locks
+- [ ] 5.1 Bicep: SQL server (Entra admin: the job's identity; firewall: Azure services) and database, Key Vault, the `keys` container, the API app with its two identities, the migration job, roles (a custom delete-only role on `clean`), locks; the API app sets `APPLICATIONINSIGHTS_CONNECTION_STRING` and `AZURE_CLIENT_ID` (its own identity), because the API refuses to start outside Development without them (task 3.3)
 - [ ] 5.2 Deploy workflow: build the API image and the bundle; deploy the Bicep with the API's current image; run the job; then update the API's image; smoke test `GET /api/health`
 - [ ] 5.3 Alerts: dead letters on every queue, the SQL allowance, the log alert on `AccountDeleted`, `ConsentDeclined`, `CertificateExpiring`, `VersionFailed`
 - [ ] 5.4 `infra/README.md`: the owner's steps for the External ID tenant, the app registration, the certificate and the invitations
