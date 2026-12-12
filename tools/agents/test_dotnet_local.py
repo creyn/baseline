@@ -69,6 +69,26 @@ class DotnetLocal(unittest.TestCase):
         self.assertEqual(self.lines()[0][2:], ['test', '-m:1', '-nodeReuse:false', '-p:UseSharedCompilation=false',
                                                '-p:RestoreLockedMode=true', 'Some.Tests'])
 
+    def test_an_untracked_lock_file_counts(self):
+        project = os.path.join(self.repo, 'Some.Tests')
+        os.mkdir(project)
+        open(os.path.join(project, 'packages.lock.json'), 'w').close()
+        process = self.run_script('build', 'Some.Tests')
+        _, err = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 0, err)
+        self.assertEqual(self.lines()[0][2], 'build')
+
+    def test_a_lock_file_in_an_ignored_folder_does_not_count(self):
+        with open(os.path.join(self.repo, '.gitignore'), 'w') as f:
+            f.write('obj/\n')
+        folder = os.path.join(self.repo, 'Some.Tests', 'obj')
+        os.makedirs(folder)
+        open(os.path.join(folder, 'packages.lock.json'), 'w').close()
+        process = self.run_script('build', 'Some.Tests')
+        _, err = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 3)
+        self.assertEqual(self.lines(), [])
+
     def test_gives_up_when_the_other_build_does_not_end(self):
         self.env['BASELINE_DOTNET_WAIT'] = '0'
         ready = os.path.join(self.dir, 'ready')

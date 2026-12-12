@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Baseline.Api.Tests/Baseline.Api.Tests.csproj" />
+  <Project Path="Baseline.Api/Baseline.Api.csproj" />
+</Solution>

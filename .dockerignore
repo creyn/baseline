@@ -4,3 +4,15 @@
 !contracts/*.json
 !contracts/text_checks.py
 **/__pycache__
+# The API's image (services/api/Dockerfile): the API's sources and the UI's build input.
+!services/api/Directory.Build.props
+!services/api/Baseline.Api/**
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/src/**
+!contracts/examples/**
+**/bin
+**/obj
