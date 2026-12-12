@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Hosting;
 
 namespace Baseline.Api.Tests;
 
@@ -21,7 +22,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     /// <summary>The API on a test server, with extra routes mapped after the shared middleware. Not started.</summary>
     public static WebApplication BuildApp(Action<WebApplication> extra) =>
-        ApiApp.Build([], builder => builder.WebHost.UseTestServer(), extra);
+        ApiApp.Build(
+            ["--environment", Environments.Development],
+            new ApiTestHooks { Configure = builder => builder.WebHost.UseTestServer(), BeforeEndpoints = extra });
 
     /// <summary>An API, not started, whose <c>/api/boom</c> throws. The exception text must never reach the answer.</summary>
     public static WebApplication BuildAppThatThrows() =>
