@@ -50,7 +50,7 @@ Warning signs:
 
 - fakes of our own collaborators;
 - tests of private functions;
-- assertions on call counts or order;
+- assertions on call counts or order on our own collaborators (counting requests at a boundary, such as HTTP or a queue, is behaviour: "a double click sends one request" is a good test);
 - the test breaks on a refactor without a change of behaviour;
 - the name says how, not what;
 - checking through a side channel instead of the interface.
@@ -77,5 +77,5 @@ def test_area(self):
 
 # GOOD: an independent literal
 def test_area(self):
-    self.assertEqual(area({'w': 0.2, 'h': 0.5}), 0.1)
+    self.assertAlmostEqual(area({'w': 0.2, 'h': 0.5}), 0.1)  # never exact equality of floats
 ```
