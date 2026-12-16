@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
+using Microsoft.Extensions.Logging.Console;
 using OpenTelemetry;
 using OpenTelemetry.Instrumentation.AspNetCore;
 using OpenTelemetry.Instrumentation.Http;
@@ -30,6 +32,8 @@ internal static class Telemetry
     public const string UserId = "userId";
     public const string DocId = "docId";
     public const string VerId = "verId";
+
+    public static readonly ImmutableArray<string> IdKeys = [UserId, DocId, VerId];
 
     // What a request span must never hold. The ASP.NET Core instrumentation captures no header unless asked,
     // so the header tags are removed as well in case a later version or a setting turns them on.
@@ -68,36 +72,57 @@ internal static class Telemetry
         // so before the exporter, whatever the order in which the providers are built.
         services.Configure<AspNetCoreTraceInstrumentationOptions>(options =>
         {
-            // The exception text must never carry document content (ADR-0015, point 4); code that throws keeps it out.
-            options.RecordException = true;
+            // An exception message can quote its input, which can be a lab value (ADR-0015, point 4). So the
+            // instrumentation records no exception event; the span processor below also clears what other code sets.
+            options.RecordException = false;
             // The query is set when the span starts and is removed when it ends: nothing exports a span before that.
-            options.EnrichWithHttpResponse = (activity, response) =>
-            {
-                Tag(activity, response.HttpContext);
-                Clean(activity, dropSensitive);
-            };
-            options.EnrichWithException = (activity, _) => Clean(activity, dropSensitive);
+            options.EnrichWithHttpResponse = (activity, _) => Clean(activity, dropSensitive);
         });
 
         // Calls to Azure services: a URL there never holds a query we care about, but the same rule applies to every span.
         services.Configure<HttpClientTraceInstrumentationOptions>(options =>
         {
+            options.RecordException = false;
             options.EnrichWithHttpRequestMessage = (activity, _) => Clean(activity, dropSensitive);
             options.EnrichWithHttpResponseMessage = (activity, _) => Clean(activity, dropSensitive);
             options.EnrichWithException = (activity, _) => Clean(activity, dropSensitive);
         });
 
-        // Log entries carry the scope, which holds the ids.
-        services.Configure<OpenTelemetryLoggerOptions>(options => options.IncludeScopes = true);
+        if (!builder.Environment.IsDevelopment())
+        {
+            // OpenTelemetry is the one log path (ADR-0015, point 6). Container output reaches Log Analytics, and the
+            // console formatter prints exception messages. Startup failures still reach stderr through the host.
+            builder.Logging.ClearProviders();
+        }
 
         if (dropSensitive)
         {
-            // This message holds the whole URL, with the query string.
-            // A rule for one provider in the Logging configuration (for example under "OpenTelemetry") can override this filter.
-            builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+            // This message holds the whole URL, with the query string. The rules are for the two providers that can
+            // print it, so that no rule of the Logging configuration (for a category or for all providers) overrides them.
+            const string hostingCategory = "Microsoft.AspNetCore.Hosting.Diagnostics";
+            builder.Logging.AddFilter<OpenTelemetryLoggerProvider>(hostingCategory, LogLevel.Warning);
+            builder.Logging.AddFilter<ConsoleLoggerProvider>(hostingCategory, LogLevel.Warning);
+            // At Debug and Trace the framework logs raw values: a parameter that fails to bind is logged with its value.
+            // A cap for the whole framework; a more specific category (the one above) keeps its own, lower, level.
+            builder.Logging.AddFilter<OpenTelemetryLoggerProvider>("Microsoft.AspNetCore", LogLevel.Information);
         }
 
         var otel = services.AddOpenTelemetry();
+        // The log processors change the record, so they are registered before the Azure Monitor exporter below, as its
+        // documentation says. Distro 1.6.0 puts its exporter last either way; a test reads the order, so a change shows.
+        otel.WithLogging(logging =>
+        {
+            logging.AddProcessor(new LogIdsProcessor());
+            if (dropSensitive)
+            {
+                logging.AddProcessor(new ExceptionMessageProcessor());
+            }
+        });
+        if (dropSensitive)
+        {
+            otel.WithTracing(tracing => tracing.AddProcessor(new ActivityExceptionProcessor()));
+        }
+
         if (useAzureMonitor)
         {
             otel.UseAzureMonitor(options =>
@@ -116,8 +141,8 @@ internal static class Telemetry
         }
         else
         {
-            // Azure Monitor adds this instrumentation itself.
-            otel.WithTracing(tracing => tracing.AddAspNetCoreInstrumentation());
+            // Azure Monitor adds these instrumentations itself.
+            otel.WithTracing(tracing => tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation());
         }
 
         hooks.TelemetryExporter?.Invoke(otel);
@@ -135,6 +160,13 @@ internal static class Telemetry
         string.IsNullOrWhiteSpace(clientId)
             ? ManagedIdentityId.SystemAssigned
             : ManagedIdentityId.FromUserAssignedClientId(clientId);
+
+    /// <summary>Marks the request's span as failed by this exception: the type and the status, never the message.</summary>
+    internal static void MarkError(Activity activity, Exception exception)
+    {
+        activity.SetTag("exception.type", exception.GetType().FullName);
+        activity.SetStatus(ActivityStatusCode.Error);
+    }
 
     /// <summary>Removes the query string and the cookie headers from a span.</summary>
     internal static void Clean(Activity activity, bool drop = true)
@@ -155,14 +187,6 @@ internal static class Telemetry
             {
                 activity.SetTag(key, url[..at]);
             }
-        }
-    }
-
-    private static void Tag(Activity activity, HttpContext context)
-    {
-        foreach (var (key, value) in Ids(context))
-        {
-            activity.SetTag(key, value);
         }
     }
 

@@ -14,6 +14,8 @@ Everything Baseline runs on Azure, as Bicep at resource-group scope ([ADR-0004](
 | Logic App `la-baseline-pause` (own identity), action group `ag-baseline-pause` | the pause switch of the cost limit (ADR-0024) |
 | `subscription.bicep`: custom roles "Baseline AI pause model" and "Baseline AI pause network", their assignments, budget `budget-baseline` | run once by the owner (see below) |
 
+**The API's logs.** Outside Development the API writes its logs only to Application Insights, with no console output (ADR-0015, point 6). An error after the start is seen there only; a failure before the start still reaches the container's standard error.
+
 **The smoke test's user** is `019ac000-0000-7000-8000-000000000001`, a fictional UUIDv7 that no real user gets (ours carry the time of sign-up, and its time part is 2025-11-26, before any real user). Its blobs hold only synthetic documents.
 
 The deploying identity, the resource group (in Sweden Central; the Bicep allows no other region) and the GitHub `production` environment are made once by the owner; they are not in the Bicep, because the Bicep runs as that identity.

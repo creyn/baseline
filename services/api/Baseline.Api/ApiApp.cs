@@ -40,9 +40,7 @@ public static class ApiApp
         Telemetry.Add(builder, hooks);
         var app = builder.Build();
 
-        // The log scope with the ids first, so that it also covers the exception handler's log entry.
-        app.UseMiddleware<TelemetryScopeMiddleware>();
-        // Next, so that the headers are on every response, also a problem answer or a static file.
+        // First, so that the headers are on every response, also a problem answer or a static file.
         app.UseMiddleware<SecurityHeadersMiddleware>();
         app.UseExceptionHandler(errors => errors.Run(Problems.WriteServerError));
         app.UseDefaultFiles();
@@ -59,6 +57,8 @@ public static class ApiApp
         // Explicit, after the static files and the handlers above, so that a routing error also gets the headers and a problem.
         app.UseRouting();
         hooks.BeforeEndpoints?.Invoke(app);
+        // After routing and, from group 6 on, after sign-in: the route values and the user are known.
+        app.UseMiddleware<TelemetryIdsMiddleware>();
 
         ApiRoutes.Map(app);
         UiRoutes.Map(app);
