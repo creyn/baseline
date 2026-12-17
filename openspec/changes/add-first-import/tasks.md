@@ -16,7 +16,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 - [x] 3.1 `services/api` solution, `GET /api/health`, problem details, the security headers, `index.html` for the UI's routes; `Directory.Build.props` with `RestorePackagesWithLockFile` and the committed `packages.lock.json`; unit tests in `*.Tests`, container tests in `*.IntegrationTests` (AGENTS.md, ".NET on the small machine"); the peak memory of the first local build reported; check that the real `dotnet test` accepts the flags of `tools/dotnet-local.sh`
 - [x] 3.2 One image with the UI build; CI job for build and tests (actions pinned), restoring in locked mode; a CI check that every `*.csproj` has its own `packages.lock.json`
-- [ ] 3.3 OpenTelemetry to Application Insights with `userId`, `docId`, `verId` and the trace context; query strings and the `Cookie` and `Set-Cookie` headers dropped from request telemetry and error reports, with a test
+- [x] 3.3 OpenTelemetry to Application Insights with `userId`, `docId`, `verId` and the trace context; query strings and the `Cookie` and `Set-Cookie` headers dropped from request telemetry and error reports, with a test; no exception message in a span or a log record (type and stack stay; known gap: the removal matches strings, so code never puts an exception message into a log value or template argument)
 - [x] 3.4 A test that every mapped route is in the contract
 
 ## 4. SQL
@@ -29,14 +29,14 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 ## 5. Infrastructure
 
-- [ ] 5.1 Bicep: SQL server (Entra admin: the job's identity; firewall: Azure services) and database, Key Vault, the `keys` container, the API app with its two identities, the migration job, roles (a custom delete-only role on `clean`), locks
+- [ ] 5.1 Bicep: SQL server (Entra admin: the job's identity; firewall: Azure services) and database, Key Vault, the `keys` container, the API app with its two identities, the migration job, roles (a custom delete-only role on `clean`), locks; the API app sets `APPLICATIONINSIGHTS_CONNECTION_STRING` and `AZURE_CLIENT_ID` (its own identity), because the API refuses to start outside Development without them (task 3.3)
 - [ ] 5.2 Deploy workflow: build the API image and the bundle; deploy the Bicep with the API's current image; run the job; then update the API's image; smoke test `GET /api/health`
 - [ ] 5.3 Alerts: dead letters on every queue, the SQL allowance, the log alert on `AccountDeleted`, `ConsentDeclined`, `CertificateExpiring`, `VersionFailed`
 - [ ] 5.4 `infra/README.md`: the owner's steps for the External ID tenant, the app registration, the certificate and the invitations
 
 ## 6. Sign-in and consent
 
-- [ ] 6.1 OpenID Connect with the certificate from Key Vault; `/signin` with a safe return path, `/signout`
+- [ ] 6.1 OpenID Connect with the certificate from Key Vault; `/signin` with a safe return path, `/signout`; sign-in runs before `TelemetryIdsMiddleware` (task 3.3), and a test checks `userId` on the request span and the log entry
 - [ ] 6.2 The session cookie, Data Protection keys in `keys` wrapped by Key Vault
 - [ ] 6.3 `GET /api/me`, `POST /api/consent` (idempotent, also at once), the cookie issued again with `userId`; 401 and 403 rules; `Consent:CurrentVersion` and its test against the locale file
 - [ ] 6.4 Antiforgery on every state-changing call and `POST /signout` (task 7.3 of the archived add-review-screen)
