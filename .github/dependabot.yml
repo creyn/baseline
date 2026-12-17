@@ -92,7 +92,12 @@ updates:
   # ADR-0020 point 1: nuget joins with the API. Every project has its own packages.lock.json, which
   # Dependabot updates with the package. One open pull request, like Actions and Docker.
   - package-ecosystem: nuget
-    directory: /services/api
+    # "/" is for .config/dotnet-tools.json (dotnet-ef, pinned to the version of the EF packages). To check on the
+    # first Dependabot run: that the nuget ecosystem reads the tool manifest. If it does not, the manifest moves
+    # with the EF packages by hand (AGENTS.md, ".NET on the small machine").
+    directories:
+      - /services/api
+      - /
     schedule:
       interval: monthly
     open-pull-requests-limit: 1
@@ -101,6 +106,9 @@ updates:
       semver-minor-days: 14
       semver-major-days: 30
     groups:
+      # The EF Core packages and the EF tool move together, majors too. First, because a package goes to the first group that matches.
+      ef-core:
+        patterns: ['Microsoft.EntityFrameworkCore*', 'dotnet-ef']
       nuget:
         patterns: ['*']
         update-types: [minor, patch]

@@ -17,6 +17,8 @@
     <ProjectReference Include="..\Baseline.Api\Baseline.Api.csproj" />
     <!-- The contract the routes are checked against (task 3.4). -->
     <Content Include="..\..\..\contracts\api.v1.openapi.json" Link="contracts\api.v1.openapi.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The text blob's lengths, checked against the columns (task 4.1). -->
+    <Content Include="..\..\..\contracts\text.v1.schema.json" Link="contracts\text.v1.schema.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
