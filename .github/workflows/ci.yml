@@ -94,14 +94,15 @@ jobs:
       # A container started by a step, not a service container: a service container starts before the steps,
       # so it could not use a password made in this job. The password is never stored; it reaches the container
       # and sqlcmd through environment variables, not command lines.
-      # The image is pinned by the digest of the tag 2022-latest, read from mcr.microsoft.com on 2026-12-17
-      # (amd64 only). Dependabot does not read it from this file: update the digest by hand, and the date.
+      # The image is pinned to a cumulative update tag and its digest, read from mcr.microsoft.com on 2026-12-17.
+      # Not 2022-latest: its digest cannot be pulled by digest. Dependabot does not read it from this file:
+      # update the tag, the digest and the date by hand.
       - name: Start an empty SQL Server
         run: |
           export MSSQL_SA_PASSWORD="Aa1$(openssl rand -hex 16)"
           echo "::add-mask::$MSSQL_SA_PASSWORD"
           docker run -d --name sql -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD \
-            mcr.microsoft.com/mssql/server:2022-latest@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb
+            mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04@sha256:4402d880dd4c34bfa7d8705e56a86cd6c88da80a1f6bbbe741f999e76264a090
           echo "BASELINE_TEST_SQL=Server=localhost,1433;User ID=sa;Password=$MSSQL_SA_PASSWORD;TrustServerCertificate=True" >> "$GITHUB_ENV"
           export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
           for _ in $(seq 1 60); do
