@@ -3,6 +3,8 @@
 #
 #   tools/dotnet-local.sh test services/api/Baseline.Api.Tests
 #   tools/dotnet-local.sh lock services/api   # writes packages.lock.json; only when a task adds or changes a package
+#   tools/dotnet-local.sh ef services/api/Baseline.Api migrations add Initial   # the EF tool: build, then dotnet-ef --no-build
+#   (ef adds --project <project> and --no-build for you: do not pass them)
 #
 # One build at a time: a second call waits for the lock (at most 30 minutes) instead of running next to the first, because
 # two builds on 4 GB without swap make the kernel kill a process. One build process, no build servers
@@ -14,7 +16,7 @@ DOTNET="${DOTNET:-$HOME/.dotnet/dotnet}"
 LOCK="${BASELINE_DOTNET_LOCK:-$HOME/.cache/baseline-dotnet.lock}"
 
 usage() {
-  echo "usage: $0 build|test|restore|lock [dotnet arguments...]" >&2
+  echo "usage: $0 build|test|restore|lock [dotnet arguments...] | ef <project> <dotnet-ef arguments...> (--project and --no-build are added for you)" >&2
   exit 2
 }
 
@@ -22,9 +24,15 @@ usage() {
 command="$1"
 shift
 case "$command" in
-  build | test | restore | lock) ;;
+  build | test | restore | lock | ef) ;;
   *) usage ;;
 esac
+if [ "$command" = ef ]; then
+  [ $# -ge 2 ] || usage
+  # Absolute, because the tool runs in the repository (its manifest is .config/dotnet-tools.json).
+  efproject="$(realpath -m "$1")"
+  shift
+fi
 
 # Locked mode without any lock file would not restrict the restore, so refuse until one exists.
 # BASELINE_REPO exists only for the script's tests; agents never set it.
@@ -69,17 +77,31 @@ shutdown_servers() {
 trap shutdown_servers EXIT
 
 flags=(-m:1 -nodeReuse:false -p:UseSharedCompilation=false)
-if [ "$command" = lock ]; then
-  command=restore
-  flags+=(--use-lock-file --force-evaluate)
-else
-  flags+=(-p:RestoreLockedMode=true)
-fi
 
 # The children do not inherit the lock (9>&-): a process left behind must not hold it.
-if [ -x /usr/bin/time ]; then
-  /usr/bin/time -f "dotnet-local: the largest process used at most %M KB" "$DOTNET" "$command" "${flags[@]}" "$@" 9>&-
-else
-  echo "dotnet-local: peak memory unknown: install the time package." >&2
-  "$DOTNET" "$command" "${flags[@]}" "$@" 9>&-
-fi
+timed() {
+  if [ -x /usr/bin/time ]; then
+    /usr/bin/time -f "dotnet-local: the largest process used at most %M KB" "$DOTNET" "$@" 9>&-
+  else
+    echo "dotnet-local: peak memory unknown: install the time package." >&2
+    "$DOTNET" "$@" 9>&-
+  fi
+}
+
+case "$command" in
+  lock)
+    timed restore "${flags[@]}" --use-lock-file --force-evaluate "$@"
+    ;;
+  ef)
+    # Build with the same flags and the locked restore, then run the pinned tool on that build. The tool
+    # starts MSBuild itself for the project's metadata, so node reuse is off for it too.
+    export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0
+    cd "$repo"
+    timed tool restore
+    timed build "${flags[@]}" -p:RestoreLockedMode=true "$efproject"
+    timed tool run dotnet-ef "$@" --project "$efproject" --no-build
+    ;;
+  *)
+    timed "$command" "${flags[@]}" -p:RestoreLockedMode=true "$@"
+    ;;
+esac
