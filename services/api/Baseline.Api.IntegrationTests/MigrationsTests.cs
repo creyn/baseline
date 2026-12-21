@@ -8,7 +8,8 @@ namespace Baseline.Api.IntegrationTests;
 /// <summary>
 /// Task 4.4 (first half): every migration on an empty SQL Server makes the tables of docs/data-model.md, the
 /// filtered unique indexes of ADR-0006 and ADR-0016 refuse what they must, and deletion cascades (G5, ADR-0012,
-/// point 10). Row-Level Security comes in the next change.
+/// point 10). Every row is written with the context of its user, because Row-Level Security applies to every login; the policy
+/// itself is tested in RowLevelSecurityTests.
 /// </summary>
 public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlServerFixture>
 {
@@ -62,7 +63,7 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
     {
         var document = await AddDocument();
         var first = await AddVersion(document, VersionStatus.Approved, Hash(1));
-        await SetStatus(first, VersionStatus.Archived);
+        await SetStatus(document, first, VersionStatus.Archived);
 
         await AddVersion(document, VersionStatus.Approved, Hash(2));
     }
@@ -83,7 +84,7 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
     {
         var document = await AddDocument();
         var first = await AddVersion(document, VersionStatus.Uploaded, Hash(1));
-        await SetStatus(first, VersionStatus.Failed);
+        await SetStatus(document, first, VersionStatus.Failed);
 
         await AddVersion(document, VersionStatus.Uploaded, Hash(1));
     }
@@ -118,19 +119,22 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
             await AddExtractionAndResult(owner, version);
         }
 
-        await using (var db = sql.NewContext())
+        await using (var db = sql.NewContext(document.UserId))
         {
             await db.Documents.Where(x => x.Id == document.Id).ExecuteDeleteAsync();
         }
 
-        await using var check = sql.NewContext();
+        // Each owner's rows are read with that owner's context: the policy hides the rest, so the zeros below
+        // are real only because the same context sees the rows when they exist (the other document).
+        await using var check = sql.NewContext(document.UserId);
         Assert.Equal(0, await check.Versions.CountAsync(x => x.DocumentId == document.Id));
         Assert.Equal(0, await check.Extractions.CountAsync(x => x.UserId == document.UserId));
         Assert.Equal(0, await check.LabResults.CountAsync(x => x.UserId == document.UserId));
         // The rows of the other document stay, so the check cannot pass by deleting everything.
-        Assert.Equal(1, await check.Versions.CountAsync(x => x.DocumentId == kept.Id));
-        Assert.Equal(1, await check.Extractions.CountAsync(x => x.UserId == kept.UserId));
-        Assert.Equal(1, await check.LabResults.CountAsync(x => x.UserId == kept.UserId));
+        await using var checkKept = sql.NewContext(kept.UserId);
+        Assert.Equal(1, await checkKept.Versions.CountAsync(x => x.DocumentId == kept.Id));
+        Assert.Equal(1, await checkKept.Extractions.CountAsync(x => x.UserId == kept.UserId));
+        Assert.Equal(1, await checkKept.LabResults.CountAsync(x => x.UserId == kept.UserId));
     }
 
     [Fact]
@@ -138,18 +142,21 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
     {
         var user = await AddUser("oid-deleted");
         var other = await AddUser("oid-kept");
-        await using (var db = sql.NewContext())
+        foreach (var owner in new[] { user, other })
         {
-            var now = DateTimeOffset.UtcNow;
-            db.Consents.Add(new Consent { UserId = user, TextVersion = "v1", GivenAt = now });
-            db.Consents.Add(new Consent { UserId = other, TextVersion = "v1", GivenAt = now });
+            await using var db = sql.NewContext(owner);
+            db.Consents.Add(new Consent { UserId = owner, TextVersion = "v1", GivenAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
+        }
+        await using (var db = sql.NewContext(user))
+        {
             await db.Users.Where(x => x.Id == user).ExecuteDeleteAsync();
         }
 
-        await using var check = sql.NewContext();
+        await using var check = sql.NewContext(user);
         Assert.Equal(0, await check.Consents.CountAsync(x => x.UserId == user));
-        Assert.Equal(1, await check.Consents.CountAsync(x => x.UserId == other));
+        await using var checkOther = sql.NewContext(other);
+        Assert.Equal(1, await checkOther.Consents.CountAsync(x => x.UserId == other));
     }
 
     [Fact]
@@ -221,8 +228,8 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
 
     private async Task<Guid> AddUser(string externalId)
     {
-        await using var db = sql.NewContext();
         var id = Guid.CreateVersion7();
+        await using var db = sql.NewContext(id, externalId);
         db.Users.Add(new User { Id = id, ExternalId = externalId, Issuer = "https://issuer.example", CreatedAt = DateTimeOffset.UtcNow });
         await db.SaveChangesAsync();
         return id;
@@ -230,8 +237,8 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
 
     private async Task<Doc> AddDocument()
     {
-        await using var db = sql.NewContext();
         var document = new Doc(Guid.CreateVersion7(), Guid.CreateVersion7());
+        await using var db = sql.NewContext(document.UserId);
         db.Documents.Add(new Document { Id = document.Id, UserId = document.UserId, OriginalSha256 = Hash(9), CreatedAt = DateTimeOffset.UtcNow });
         await db.SaveChangesAsync();
         return document;
@@ -239,7 +246,7 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
 
     private async Task<Guid> AddVersion(Doc document, string status, byte[]? zipSha256, string? failReason = null)
     {
-        await using var db = sql.NewContext();
+        await using var db = sql.NewContext(document.UserId);
         var id = Guid.CreateVersion7();
         var now = DateTimeOffset.UtcNow;
         db.Versions.Add(new DocumentVersion
@@ -259,7 +266,7 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
 
     private async Task AddExtractionAndResult(Doc document, Guid versionId)
     {
-        await using var db = sql.NewContext();
+        await using var db = sql.NewContext(document.UserId);
         db.Extractions.Add(new Extraction
         {
             VersionId = versionId,
@@ -276,7 +283,7 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
 
     private async Task AddResult(Doc document, Guid versionId, string rangeKind = RangeKind.None, string? labFlag = null)
     {
-        await using var db = sql.NewContext();
+        await using var db = sql.NewContext(document.UserId);
         db.LabResults.Add(new LabResult
         {
             Id = Guid.CreateVersion7(),
@@ -294,9 +301,9 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
         await db.SaveChangesAsync();
     }
 
-    private async Task SetStatus(Guid versionId, string status)
+    private async Task SetStatus(Doc document, Guid versionId, string status)
     {
-        await using var db = sql.NewContext();
+        await using var db = sql.NewContext(document.UserId);
         await db.Versions.Where(x => x.Id == versionId).ExecuteUpdateAsync(x => x.SetProperty(v => v.Status, status));
     }
 }
