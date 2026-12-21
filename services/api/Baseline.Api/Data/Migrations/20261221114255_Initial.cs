@@ -73,6 +73,8 @@ namespace Baseline.Api.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Version", x => x.Id);
+                    table.CheckConstraint("CK_Version_FailReason", "[FailReason] IS NULL OR [FailReason] IN ('integrity', 'check_error', 'extract_invalid', 'extract_error', 'no_results', 'timeout')");
+                    table.CheckConstraint("CK_Version_Status", "[Status] IN ('Uploaded', 'Blocked', 'PendingReview', 'Approved', 'Archived', 'Superseded', 'Failed')");
                     table.ForeignKey(
                         name: "FK_Version_Document_DocumentId",
                         column: x => x.DocumentId,
@@ -158,6 +160,8 @@ namespace Baseline.Api.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_LabResult", x => x.Id);
+                    table.CheckConstraint("CK_LabResult_LabFlag", "[LabFlag] IS NULL OR [LabFlag] IN ('H', 'L')");
+                    table.CheckConstraint("CK_LabResult_RangeKind", "[RangeKind] IN ('interval', 'lt', 'gt', 'text', 'none')");
                     table.ForeignKey(
                         name: "FK_LabResult_Version_VersionId",
                         column: x => x.VersionId,

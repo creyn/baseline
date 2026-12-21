@@ -37,8 +37,8 @@ One masked upload of a document, or a reprocessed copy of one.
 | `UserId` | uniqueidentifier | |
 | `ZipSha256` | binary(32) | the hash of the uploaded ZIP; null for a reprocessed copy |
 | `ReprocessOf` | uniqueidentifier, null | the version whose checked ZIP was copied (U9); no foreign key, because a failed source is deleted ([ADR-0016](adr/0016-retry-replaces-a-failed-version.md)) |
-| `Status` | varchar(16) | `Uploaded`, `Blocked`, `PendingReview`, `Approved`, `Archived`, `Superseded`, `Failed` |
-| `FailReason` | varchar(16), null | `integrity`, `check_error`, `extract_invalid`, `extract_error`, `no_results`, `timeout`. A failed version is deleted when the document gets a new version ([ADR-0016](adr/0016-retry-replaces-a-failed-version.md)) |
+| `Status` | varchar(16) | `Uploaded`, `Blocked`, `PendingReview`, `Approved`, `Archived`, `Superseded`, `Failed`; a CHECK constraint holds the list (`VersionStatus` in [Entities.cs](../services/api/Baseline.Api/Data/Entities.cs)) |
+| `FailReason` | varchar(16), null | `integrity`, `check_error`, `extract_invalid`, `extract_error`, `no_results`, `timeout`; a CHECK constraint holds the list (`FailReason` in Entities.cs). A failed version is deleted when the document gets a new version ([ADR-0016](adr/0016-retry-replaces-a-failed-version.md)) |
 | `StatusChangedAt` | datetimeoffset | the sweeper reads it |
 | `ResendCount` | tinyint | how many times the sweeper sent the first message again (at most 3) |
 | `BlockedRegions` | nvarchar(max), null | JSON: page and rectangle, never text (`Blocked`) |
@@ -85,8 +85,8 @@ One result of one version, as extracted. Written in the same transaction that se
 | `RangeText` | nvarchar(2000), null | as printed, every line and band |
 | `RangeLow` | nvarchar(50), null | as printed |
 | `RangeHigh` | nvarchar(50), null | as printed |
-| `RangeKind` | varchar(8) | `interval`, `lt`, `gt`, `text`, `none` |
-| `LabFlag` | char(1), null | `H` or `L`, mapped by code from `LabFlagPrinted` |
+| `RangeKind` | varchar(8) | `interval`, `lt`, `gt`, `text`, `none`; a CHECK constraint holds the list (`RangeKind` in Entities.cs), a test keeps it equal to the `range.kind` enum of `text.v1` |
+| `LabFlag` | char(1), null | `H` or `L`, mapped by code from `LabFlagPrinted`; a CHECK constraint holds the list (`LabFlag` in Entities.cs), a test keeps it equal to the `flag` enum of `text.v1` |
 | `LabFlagPrinted` | nvarchar(10), null | the laboratory's marker as printed: "H", "↑", "*" |
 | `Icd9` | nvarchar(10), null | as printed |
 | `Material` | nvarchar(100), null | |

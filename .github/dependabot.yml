@@ -47,12 +47,19 @@ updates:
     directories:
       - /services/extractor
       - /services/api
+      # The SQL Server image of the CI integration tests. To check on the first Dependabot run: that it reads
+      # the 2022-CUnn-ubuntu-22.04 tag and proposes new CUs, and that the ignore below holds back SQL Server 2025.
+      - /services/api/Baseline.Api.IntegrationTests/sql
     schedule:
       interval: monthly
     open-pull-requests-limit: 1
     cooldown:
       default-days: 14
     ignore:
+      # SQL Server stays on 2022 until a separate decision. The tags start with the year (2022-CU27-...), so
+      # a version range on the year may or may not be read; this is part of the check above.
+      - dependency-name: mssql/server
+        versions: ['>=2023']
       # ADR-0020 point 4: Python stays 3.12 until a separate decision. The tag has no digest,
       # so until then this entry opens no pull requests; pin a digest to get base image updates.
       - dependency-name: python

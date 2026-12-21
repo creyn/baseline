@@ -14,6 +14,7 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
 {
     private const int UniqueIndexViolation = 2601;
     private const int UniqueConstraintViolation = 2627;
+    private const int CheckConstraintViolation = 547;
 
     /// <summary>A document and its user: every row below it takes the same <c>UserId</c>.</summary>
     private sealed record Doc(Guid Id, Guid UserId);
@@ -151,6 +152,64 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
         Assert.Equal(1, await check.Consents.CountAsync(x => x.UserId == other));
     }
 
+    [Fact]
+    public async Task A_version_with_an_unknown_status_is_refused()
+    {
+        var document = await AddDocument();
+
+        var refused = await Assert.ThrowsAsync<DbUpdateException>(() => AddVersion(document, "PendingReveiw", Hash(1)));
+
+        AssertCheckViolation(refused, "CK_Version_Status");
+    }
+
+    [Fact]
+    public async Task A_version_with_an_unknown_fail_reason_is_refused()
+    {
+        var document = await AddDocument();
+
+        var refused = await Assert.ThrowsAsync<DbUpdateException>(() => AddVersion(document, VersionStatus.Failed, Hash(1), failReason: "timeuot"));
+
+        AssertCheckViolation(refused, "CK_Version_FailReason");
+    }
+
+    [Fact]
+    public async Task A_result_with_an_unknown_range_kind_is_refused()
+    {
+        var document = await AddDocument();
+        var version = await AddVersion(document, VersionStatus.PendingReview, Hash(1));
+
+        var refused = await Assert.ThrowsAsync<DbUpdateException>(() => AddResult(document, version, rangeKind: "between"));
+
+        AssertCheckViolation(refused, "CK_LabResult_RangeKind");
+    }
+
+    [Fact]
+    public async Task A_result_with_an_unknown_flag_is_refused()
+    {
+        var document = await AddDocument();
+        var version = await AddVersion(document, VersionStatus.PendingReview, Hash(1));
+
+        var refused = await Assert.ThrowsAsync<DbUpdateException>(() => AddResult(document, version, labFlag: "X"));
+
+        AssertCheckViolation(refused, "CK_LabResult_LabFlag");
+    }
+
+    [Fact]
+    public async Task A_result_may_have_no_flag()
+    {
+        var document = await AddDocument();
+        var version = await AddVersion(document, VersionStatus.PendingReview, Hash(1));
+
+        await AddResult(document, version, labFlag: null);
+    }
+
+    private static void AssertCheckViolation(DbUpdateException exception, string constraint)
+    {
+        var sqlException = Assert.IsType<SqlException>(exception.InnerException);
+        Assert.Equal(CheckConstraintViolation, sqlException.Number);
+        Assert.Contains(constraint, sqlException.Message);
+    }
+
     private static void AssertUniqueViolation(DbUpdateException exception)
     {
         var sqlException = Assert.IsType<SqlException>(exception.InnerException);
@@ -178,7 +237,7 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
         return document;
     }
 
-    private async Task<Guid> AddVersion(Doc document, string status, byte[]? zipSha256)
+    private async Task<Guid> AddVersion(Doc document, string status, byte[]? zipSha256, string? failReason = null)
     {
         await using var db = sql.NewContext();
         var id = Guid.CreateVersion7();
@@ -190,6 +249,7 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
             UserId = document.UserId,
             ZipSha256 = zipSha256,
             Status = status,
+            FailReason = failReason,
             StatusChangedAt = now,
             CreatedAt = now,
         });
@@ -210,6 +270,13 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
             ExtractedAt = DateTimeOffset.UtcNow,
             Unread = "[]",
         });
+        await db.SaveChangesAsync();
+        await AddResult(document, versionId);
+    }
+
+    private async Task AddResult(Doc document, Guid versionId, string rangeKind = RangeKind.None, string? labFlag = null)
+    {
+        await using var db = sql.NewContext();
         db.LabResults.Add(new LabResult
         {
             Id = Guid.CreateVersion7(),
@@ -218,7 +285,8 @@ public sealed class MigrationsTests(SqlServerFixture sql) : IClassFixture<SqlSer
             Ordinal = 1,
             PrintedName = "Test",
             Value = "1",
-            RangeKind = "none",
+            RangeKind = rangeKind,
+            LabFlag = labFlag,
             Dates = "[]",
             PageSha256 = Hash(3),
             Source = "{}",

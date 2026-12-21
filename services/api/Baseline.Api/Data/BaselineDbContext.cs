@@ -16,8 +16,14 @@ public sealed class BaselineDbContext(DbContextOptions<BaselineDbContext> option
     public DbSet<DailyUsage> DailyUsages => Set<DailyUsage>();
 
     // The live statuses of ADR-0016: a version in one of them blocks the same ZIP again.
-    private const string LiveVersionFilter =
-        "[ZipSha256] IS NOT NULL AND [Status] IN ('Uploaded', 'Blocked', 'PendingReview', 'Approved')";
+    private static readonly string LiveVersionFilter =
+        $"[ZipSha256] IS NOT NULL AND {In("Status", VersionStatus.Live)}";
+
+    private static readonly string ApprovedFilter = $"[Status] = '{VersionStatus.Approved}'";
+
+    /// <summary><c>[Column] IN ('a', 'b')</c>: each list of values is written once, as constants, and the SQL is built from it.</summary>
+    private static string In(string column, IEnumerable<string> values) =>
+        $"[{column}] IN ({string.Join(", ", values.Select(value => $"'{value}'"))})";
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -33,7 +39,11 @@ public sealed class BaselineDbContext(DbContextOptions<BaselineDbContext> option
 
         modelBuilder.Entity<DocumentVersion>(entity =>
         {
-            entity.ToTable("Version");
+            entity.ToTable("Version", table =>
+            {
+                table.HasCheckConstraint("CK_Version_Status", In("Status", VersionStatus.All));
+                table.HasCheckConstraint("CK_Version_FailReason", $"[FailReason] IS NULL OR {In("FailReason", FailReason.All)}");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedNever();
             entity.Property(x => x.ZipSha256).HasColumnType("binary(32)");
@@ -44,7 +54,7 @@ public sealed class BaselineDbContext(DbContextOptions<BaselineDbContext> option
             entity.Property(x => x.RowVersion).IsRowVersion();
             entity.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(x => new { x.DocumentId, x.ZipSha256 }).IsUnique().HasFilter(LiveVersionFilter);
-            entity.HasIndex(x => x.DocumentId).IsUnique().HasFilter("[Status] = 'Approved'").HasDatabaseName("IX_Version_DocumentId_Approved");
+            entity.HasIndex(x => x.DocumentId).IsUnique().HasFilter(ApprovedFilter).HasDatabaseName("IX_Version_DocumentId_Approved");
             entity.HasIndex(x => new { x.Status, x.StatusChangedAt });
         });
 
@@ -63,7 +73,11 @@ public sealed class BaselineDbContext(DbContextOptions<BaselineDbContext> option
 
         modelBuilder.Entity<LabResult>(entity =>
         {
-            entity.ToTable("LabResult");
+            entity.ToTable("LabResult", table =>
+            {
+                table.HasCheckConstraint("CK_LabResult_RangeKind", In("RangeKind", RangeKind.All));
+                table.HasCheckConstraint("CK_LabResult_LabFlag", $"[LabFlag] IS NULL OR {In("LabFlag", LabFlag.All)}");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedNever();
             // Text as printed is nvarchar, because results are in Polish. The lengths are those of text.v1.

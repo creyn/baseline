@@ -141,7 +141,12 @@ namespace Baseline.Api.Data.Migrations
 
                     b.HasIndex("Status", "StatusChangedAt");
 
-                    b.ToTable("Version", (string)null);
+                    b.ToTable("Version", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Version_FailReason", "[FailReason] IS NULL OR [FailReason] IN ('integrity', 'check_error', 'extract_invalid', 'extract_error', 'no_results', 'timeout')");
+
+                            t.HasCheckConstraint("CK_Version_Status", "[Status] IN ('Uploaded', 'Blocked', 'PendingReview', 'Approved', 'Archived', 'Superseded', 'Failed')");
+                        });
                 });
 
             modelBuilder.Entity("Baseline.Api.Data.Extraction", b =>
@@ -304,7 +309,12 @@ namespace Baseline.Api.Data.Migrations
                         .HasDatabaseName("IX_LabResult_UserId_PrintedName_CollectedAt_Unmapped")
                         .HasFilter("[ParameterCode] IS NULL");
 
-                    b.ToTable("LabResult", (string)null);
+                    b.ToTable("LabResult", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LabResult_LabFlag", "[LabFlag] IS NULL OR [LabFlag] IN ('H', 'L')");
+
+                            t.HasCheckConstraint("CK_LabResult_RangeKind", "[RangeKind] IN ('interval', 'lt', 'gt', 'text', 'none')");
+                        });
                 });
 
             modelBuilder.Entity("Baseline.Api.Data.User", b =>

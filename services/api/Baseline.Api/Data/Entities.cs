@@ -22,6 +22,45 @@ public static class VersionStatus
     public const string Archived = "Archived";
     public const string Superseded = "Superseded";
     public const string Failed = "Failed";
+
+    public static readonly string[] All = [Uploaded, Blocked, PendingReview, Approved, Archived, Superseded, Failed];
+
+    /// <summary>The live statuses of ADR-0016: a version in one of them blocks the same ZIP again.</summary>
+    public static readonly string[] Live = [Uploaded, Blocked, PendingReview, Approved];
+}
+
+/// <summary>Why a version failed. The first five are the <c>reason</c> of the Failed message (contracts/messages.v1.schema.json); the API sets the last one.</summary>
+public static class FailReason
+{
+    public const string Integrity = "integrity";
+    public const string CheckError = "check_error";
+    public const string ExtractInvalid = "extract_invalid";
+    public const string ExtractError = "extract_error";
+    public const string NoResults = "no_results";
+    public const string Timeout = "timeout";
+
+    public static readonly string[] All = [Integrity, CheckError, ExtractInvalid, ExtractError, NoResults, Timeout];
+}
+
+/// <summary>The <c>range.kind</c> of text.v1 (contracts/text.v1.schema.json).</summary>
+public static class RangeKind
+{
+    public const string Interval = "interval";
+    public const string Lt = "lt";
+    public const string Gt = "gt";
+    public const string Text = "text";
+    public const string None = "none";
+
+    public static readonly string[] All = [Interval, Lt, Gt, Text, None];
+}
+
+/// <summary>The <c>flag</c> of text.v1 (contracts/text.v1.schema.json); the column also allows null.</summary>
+public static class LabFlag
+{
+    public const string High = "H";
+    public const string Low = "L";
+
+    public static readonly string[] All = [High, Low];
 }
 
 /// <summary>One masked upload of a document, or a reprocessed copy of one. The table is <c>Version</c>.</summary>

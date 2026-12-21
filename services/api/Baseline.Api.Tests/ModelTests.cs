@@ -73,6 +73,74 @@ public sealed class ModelTests
         Assert.NotEqual(false, column.IsUnicode());
     }
 
+    [Fact]
+    public void The_range_kinds_are_those_of_the_contract()
+    {
+        Assert.Equal(SchemaEnum("$defs/result/properties/range/properties/kind"), RangeKind.All.Order());
+    }
+
+    [Fact]
+    public void The_fail_reasons_are_those_of_the_Failed_message_and_timeout()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "contracts", "messages.v1.schema.json")));
+        var reasons = schema.RootElement.GetProperty("$defs").EnumerateObject()
+            .Select(def => def.Value)
+            .Where(def => def.TryGetProperty("properties", out var p) && p.TryGetProperty("reason", out _))
+            .Select(def => def.GetProperty("properties").GetProperty("reason").GetProperty("enum").EnumerateArray().Select(x => x.GetString()!).ToList())
+            .Single();
+
+        Assert.Equal(reasons, FailReason.All.Take(reasons.Count));
+        // The API alone sets this one; it is not in the message.
+        Assert.Equal(["timeout"], FailReason.All.Skip(reasons.Count));
+    }
+
+    [Fact]
+    public void The_version_statuses_are_those_of_the_API_contract()
+    {
+        Assert.Equal(OpenApiEnum("VersionStatus"), VersionStatus.All.Order());
+    }
+
+    [Fact]
+    public void The_live_statuses_are_those_of_an_imported_version_in_the_API_contract()
+    {
+        Assert.Equal(OpenApiEnum("ImportedVersion", "properties", "status"), VersionStatus.Live.Order());
+    }
+
+    private static List<string> OpenApiEnum(params string[] path)
+    {
+        using var api = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "contracts", "api.v1.openapi.json")));
+        var node = path.Aggregate(api.RootElement.GetProperty("components").GetProperty("schemas"), (element, name) => element.GetProperty(name));
+        return node.GetProperty("enum").EnumerateArray().Select(x => x.GetString()!).Order().ToList();
+    }
+
+    [Fact]
+    public void The_lab_flags_are_those_of_the_contract()
+    {
+        // The contract's list also has null: the column allows it by being nullable.
+        Assert.Equal(SchemaEnum("$defs/result/properties/flag").Where(x => x != null), LabFlag.All.Order());
+    }
+
+    [Fact]
+    public void The_live_filter_names_exactly_the_live_statuses_of_ADR_0016()
+    {
+        using var db = NewContext();
+        var filter = db.Model.FindEntityType(typeof(DocumentVersion))!.GetIndexes()
+            .Select(index => index.GetFilter())
+            .Single(filter => filter is not null && filter.Contains("ZipSha256"))!;
+
+        var named = System.Text.RegularExpressions.Regex.Matches(filter, "'([^']+)'").Select(match => match.Groups[1].Value).Order();
+
+        // A literal list, written from the ADR, not taken from the constants.
+        Assert.Equal(["Approved", "Blocked", "PendingReview", "Uploaded"], named);
+    }
+
+    private static IEnumerable<string?> SchemaEnum(string schemaPath)
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "contracts", "text.v1.schema.json")));
+        var node = schemaPath.Split('/').Aggregate(schema.RootElement, (element, name) => element.GetProperty(name));
+        return node.GetProperty("enum").EnumerateArray().Select(x => x.GetString()).Order().ToList();
+    }
+
     private static int MaxLength(string schemaPath)
     {
         using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "contracts", "text.v1.schema.json")));
