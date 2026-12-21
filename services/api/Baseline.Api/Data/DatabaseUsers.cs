@@ -36,7 +36,11 @@ public static class DatabaseUsers
         // To check on Azure SQL in task 5.x (the pull request that wires the identities).
         var sid = "0x" + Convert.ToHexString(clientId.ToByteArray());
 
+        // A principal of that name that is not this identity (another type, another SID) stops the script: it could
+        // be a role such as sweeper or dbo, or an identity of another client id, and the rest must not run for it.
         return $"""
+            IF EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'{name}' AND NOT (type = 'E' AND sid = {sid}))
+                THROW 50000, N'The name {name} is taken by another principal or by another client id.', 1;
             IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'{name}')
                 CREATE USER [{name}] WITH SID = {sid}, TYPE = E;
             IF NOT EXISTS (

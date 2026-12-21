@@ -36,7 +36,8 @@ namespace Baseline.Api.Data.Migrations
                 """);
 
             // Forward-only, and the count in the WHERE makes two sweeps at once count one resend: the second changes
-            // no row. The API marks first and sends after, so a crash in between only delays the resend.
+            // no row. The API marks first and sends after. A crash between the two uses up one resend: after the last one the
+            // version times out although that message was never sent. Accepted.
             migrationBuilder.Sql(
                 """
                 CREATE PROCEDURE [sweeper].[MarkResent] @VersionId uniqueidentifier, @ResendCount tinyint
@@ -52,13 +53,13 @@ namespace Baseline.Api.Data.Migrations
 
             migrationBuilder.Sql(
                 """
-                CREATE PROCEDURE [sweeper].[TimeOut] @VersionId uniqueidentifier, @MaxResends tinyint
+                CREATE PROCEDURE [sweeper].[TimeOut] @VersionId uniqueidentifier, @MaxResends tinyint, @OlderThan datetimeoffset
                 AS
                 BEGIN
                     SET NOCOUNT ON;
                     UPDATE [dbo].[Version]
                     SET [Status] = 'Failed', [FailReason] = 'timeout', [StatusChangedAt] = SYSUTCDATETIME()
-                    WHERE [Id] = @VersionId AND [Status] = 'Uploaded' AND [ResendCount] >= @MaxResends;
+                    WHERE [Id] = @VersionId AND [Status] = 'Uploaded' AND [ResendCount] >= @MaxResends AND [StatusChangedAt] < @OlderThan;
                     SELECT @@ROWCOUNT AS [Changed];
                 END
                 """);

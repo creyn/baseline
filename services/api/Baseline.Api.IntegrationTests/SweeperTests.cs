@@ -2,6 +2,7 @@ using System.Data;
 using Baseline.Api.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Xunit;
 
 namespace Baseline.Api.IntegrationTests;
@@ -17,22 +18,37 @@ public sealed class SweeperTests(SqlServerFixture sql) : IClassFixture<SqlServer
 
     private static readonly DateTimeOffset Old = DateTimeOffset.UtcNow.AddHours(-1);
 
-    /// <summary>The tables of the task's examples: results, versions and users.</summary>
-    public static TheoryData<string> Tables => new() { "LabResult", "Version", "User" };
+    /// <summary>
+    /// Every table of the model with the column of its key, as the RLS coverage test takes them: a table added later is
+    /// tested without a change here. The model is built without a connection.
+    /// </summary>
+    public static TheoryData<string, string> Tables
+    {
+        get
+        {
+            using var db = new BaselineDbContext(new DbContextOptionsBuilder<BaselineDbContext>().UseSqlServer("Server=none").Options);
+            var data = new TheoryData<string, string>();
+            foreach (var type in db.Model.GetEntityTypes())
+            {
+                var table = type.GetTableName()!;
+                data.Add(table, type.FindPrimaryKey()!.Properties[0].GetColumnName(StoreObjectIdentifier.Table(table))!);
+            }
+            return data;
+        }
+    }
 
     public static TheoryData<string, string> SweeperProcedures => new()
     {
         { "sweeper.StuckVersions", "@OlderThan = '2000-01-01'" },
         { "sweeper.MarkResent", "@VersionId = '00000000-0000-0000-0000-000000000001', @ResendCount = 0" },
-        { "sweeper.TimeOut", "@VersionId = '00000000-0000-0000-0000-000000000001', @MaxResends = 3" },
+        { "sweeper.TimeOut", "@VersionId = '00000000-0000-0000-0000-000000000001', @MaxResends = 3, @OlderThan = '2000-01-01'" },
     };
 
     // Names come from this class's constants: a table name cannot be a parameter.
     [Theory]
     [MemberData(nameof(Tables))]
-    public async Task The_sweeper_has_no_right_to_read_a_table(string table)
+    public async Task The_sweeper_has_no_right_to_read_a_table(string table, string _)
     {
-        await sql.AddPerson();
         await using var db = sql.NewSweeperContext();
 
         Assert.Equal(PermissionDenied, await ErrorOf(db, $"SELECT * FROM [dbo].[{table}]"));
@@ -40,19 +56,17 @@ public sealed class SweeperTests(SqlServerFixture sql) : IClassFixture<SqlServer
 
     [Theory]
     [MemberData(nameof(Tables))]
-    public async Task The_sweeper_has_no_right_to_change_a_table(string table)
+    public async Task The_sweeper_has_no_right_to_change_a_table(string table, string key)
     {
-        await sql.AddPerson();
         await using var db = sql.NewSweeperContext();
 
-        Assert.Equal(PermissionDenied, await ErrorOf(db, $"UPDATE [dbo].[{table}] SET [Id] = [Id]"));
+        Assert.Equal(PermissionDenied, await ErrorOf(db, $"UPDATE [dbo].[{table}] SET [{key}] = [{key}]"));
     }
 
     [Theory]
     [MemberData(nameof(Tables))]
-    public async Task The_sweeper_has_no_right_to_delete_from_a_table(string table)
+    public async Task The_sweeper_has_no_right_to_delete_from_a_table(string table, string _)
     {
-        await sql.AddPerson();
         await using var db = sql.NewSweeperContext();
 
         Assert.Equal(PermissionDenied, await ErrorOf(db, $"DELETE FROM [dbo].[{table}]"));
@@ -65,6 +79,37 @@ public sealed class SweeperTests(SqlServerFixture sql) : IClassFixture<SqlServer
         await using var db = sql.NewApiContext(Guid.CreateVersion7());
 
         Assert.Equal(PermissionDenied, await ErrorOf(db, $"EXEC {procedure} {arguments}"));
+    }
+
+    /// <summary>
+    /// The script of <see cref="DatabaseUsers"/> is parsed, not run: CI's SQL Server cannot make a user of type E.
+    /// A syntax error in it, or in the names it builds, shows here.
+    /// </summary>
+    [Theory]
+    [InlineData(DatabaseUsers.ApiRole)]
+    [InlineData(DatabaseUsers.SweeperRole)]
+    public async Task The_script_for_a_database_user_parses(string role)
+    {
+        var script = DatabaseUsers.CreateSql("baseline-identity", Guid.NewGuid(), role);
+        await using var db = sql.NewContext();
+        var connection = await Open(db);
+        await using (var on = connection.CreateCommand())
+        {
+            on.CommandText = "SET PARSEONLY ON";
+            await on.ExecuteNonQueryAsync();
+        }
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = script;
+            await command.ExecuteNonQueryAsync(); // A syntax error throws; nothing runs.
+        }
+        finally
+        {
+            await using var off = connection.CreateCommand();
+            off.CommandText = "SET PARSEONLY OFF";
+            await off.ExecuteNonQueryAsync();
+        }
     }
 
     [Fact]
@@ -142,17 +187,19 @@ public sealed class SweeperTests(SqlServerFixture sql) : IClassFixture<SqlServer
         var id = await sql.AddVersion(person, VersionStatus.Uploaded, Old, resendCount: 2);
         await using var sweeper = sql.NewSweeperContext();
 
-        Assert.Equal(0, await TimeOut(sweeper, id, 3));
+        var waited = DateTimeOffset.UtcNow.AddMinutes(-10);
+        Assert.Equal(0, await TimeOut(sweeper, id, 3, waited)); // Two resends of three.
         Assert.Equal(VersionStatus.Uploaded, (await Read(person, id)).Status);
 
         Assert.Equal(1, await MarkResent(sweeper, id, 2)); // The third resend.
-        Assert.Equal(1, await TimeOut(sweeper, id, 3));
+        Assert.Equal(0, await TimeOut(sweeper, id, 3, waited)); // Marked just now: the last resend has not waited yet.
+        Assert.Equal(1, await TimeOut(sweeper, id, 3, DateTimeOffset.UtcNow.AddMinutes(1)));
 
         var version = await Read(person, id);
         Assert.Equal(VersionStatus.Failed, version.Status);
         Assert.Equal(FailReason.Timeout, version.FailReason);
         Assert.True(version.StatusChangedAt > Old.AddMinutes(30));
-        Assert.Equal(0, await TimeOut(sweeper, id, 3)); // Forward-only: a second time changes nothing.
+        Assert.Equal(0, await TimeOut(sweeper, id, 3, DateTimeOffset.UtcNow.AddMinutes(1))); // Forward-only: a second time changes nothing.
     }
 
     [Fact]
@@ -162,7 +209,7 @@ public sealed class SweeperTests(SqlServerFixture sql) : IClassFixture<SqlServer
         var id = await sql.AddVersion(person, VersionStatus.PendingReview, Old, resendCount: 3);
         await using var sweeper = sql.NewSweeperContext();
 
-        Assert.Equal(0, await TimeOut(sweeper, id, 3));
+        Assert.Equal(0, await TimeOut(sweeper, id, 3, DateTimeOffset.UtcNow.AddMinutes(1)));
         Assert.Equal(VersionStatus.PendingReview, (await Read(person, id)).Status);
     }
 
@@ -188,8 +235,8 @@ public sealed class SweeperTests(SqlServerFixture sql) : IClassFixture<SqlServer
     private static Task<int> MarkResent(BaselineDbContext db, Guid versionId, byte resendCount) =>
         Changed(db, "sweeper.MarkResent", ("@VersionId", SqlDbType.UniqueIdentifier, versionId), ("@ResendCount", SqlDbType.TinyInt, resendCount));
 
-    private static Task<int> TimeOut(BaselineDbContext db, Guid versionId, byte maxResends) =>
-        Changed(db, "sweeper.TimeOut", ("@VersionId", SqlDbType.UniqueIdentifier, versionId), ("@MaxResends", SqlDbType.TinyInt, maxResends));
+    private static Task<int> TimeOut(BaselineDbContext db, Guid versionId, byte maxResends, DateTimeOffset olderThan) =>
+        Changed(db, "sweeper.TimeOut", ("@VersionId", SqlDbType.UniqueIdentifier, versionId), ("@MaxResends", SqlDbType.TinyInt, maxResends), ("@OlderThan", SqlDbType.DateTimeOffset, olderThan));
 
     private static async Task<int> Changed(BaselineDbContext db, string procedure, params (string Name, SqlDbType Type, object Value)[] arguments)
     {

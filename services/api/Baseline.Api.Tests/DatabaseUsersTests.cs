@@ -35,6 +35,18 @@ public sealed class DatabaseUsersTests
         Assert.True(sql.IndexOf("CREATE USER", StringComparison.Ordinal) < sql.IndexOf("ADD MEMBER", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void A_principal_of_the_name_that_is_not_this_identity_stops_the_script_before_anything_is_made()
+    {
+        var sql = DatabaseUsers.CreateSql("baseline-api", ClientId, DatabaseUsers.ApiRole);
+
+        var guard = $"WHERE name = N'baseline-api' AND NOT (type = 'E' AND sid = {ExpectedSid}))";
+        Assert.Contains(guard, sql);
+        Assert.Contains("THROW", sql);
+        Assert.True(sql.IndexOf("THROW", StringComparison.Ordinal) < sql.IndexOf("CREATE USER", StringComparison.Ordinal));
+        Assert.True(sql.IndexOf("THROW", StringComparison.Ordinal) < sql.IndexOf("ADD MEMBER", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("api")]
     [InlineData("sweeper")]
