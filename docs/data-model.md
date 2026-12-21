@@ -146,6 +146,18 @@ The imports of a user on one UTC day, for the daily limit ([ADR-0013](adr/0013-a
 
 The first import of a day makes the row with `MERGE … WITH (HOLDLOCK)`, so two first imports cannot collide. Later imports run `UPDATE … WHERE Imports < @limit`; zero rows changed means the limit is reached.
 
+## Sweeper
+
+The only code that works across users ([ADR-0010](adr/0010-identity-users-and-consent.md), point 6; [ADR-0005](adr/0005-asynchronous-import-pipeline.md), point 7). Its database user is a member of the role `sweeper`, which has **no right on any table**. It may only execute the procedures of the schema `sweeper`, which is owned by `dbo`, so ownership chaining lets them reach the tables. Row-Level Security lets the role through, and only through them. The procedures take the thresholds as arguments: the age and the number of resends live in the code that calls them, not in SQL.
+
+| Procedure | What it does |
+|---|---|
+| `sweeper.StuckVersions @OlderThan` | `Id`, `DocumentId`, `UserId` and `ResendCount` of the versions `Uploaded` since before `@OlderThan`. Nothing else: no results, no hashes |
+| `sweeper.MarkResent @VersionId, @ResendCount` | Forward-only: adds 1 to `ResendCount` and sets `StatusChangedAt` where the version is `Uploaded` and its count is still `@ResendCount`. Returns the rows changed (`Changed`): 0 means another sweep was first. The API marks first and sends after, so a crash in between only delays the resend |
+| `sweeper.TimeOut @VersionId, @MaxResends` | Sets `Failed` with the reason `timeout` where the version is `Uploaded` and `ResendCount` has reached `@MaxResends`. Returns the rows changed |
+
+The deletion procedures come with U8 and U10.
+
 ## Life of the rows
 
 - **Create:** the upload inserts `Document` (or finds it) and `Version`. `Extracted` inserts the `Extraction` and `LabResult` rows, stores the document dates on the version and sets `PendingReview`, in one transaction, after the API has read the `text` blob.
