@@ -9,6 +9,12 @@
     <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.6.0" />
     <!-- ManagedIdentityCredential with a client id, because the app has two identities. -->
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <!-- Only for the EF tool (tools/dotnet-local.sh ef): the design-time services stay out of the published API. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" Publish="false">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>

@@ -89,9 +89,46 @@ jobs:
           exit $status
       - run: dotnet restore services/api/Baseline.slnx --locked-mode
       - run: dotnet build services/api/Baseline.slnx --no-restore --configuration Release
-      - run: dotnet test services/api/Baseline.slnx --no-build --configuration Release
+      # The integration tests need a SQL Server and run in the next steps.
+      - run: dotnet test services/api/Baseline.Api.Tests --no-build --configuration Release
+      # A container started by a step, not a service container: a service container starts before the steps,
+      # so it could not use a password made in this job. The password is never stored; it reaches the container
+      # and sqlcmd through environment variables, not command lines.
+      # The image is pinned to a cumulative update tag and its digest,
+      # in services/api/Baseline.Api.IntegrationTests/sql/Dockerfile, where Dependabot updates both.
+      - name: Start an empty SQL Server
+        run: |
+          export MSSQL_SA_PASSWORD="Aa1$(openssl rand -hex 16)"
+          echo "::add-mask::$MSSQL_SA_PASSWORD"
+          docker build -t sql:ci services/api/Baseline.Api.IntegrationTests/sql
+          docker run -d --name sql -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD sql:ci
+          echo "BASELINE_TEST_SQL=Server=localhost,1433;User ID=sa;Password=$MSSQL_SA_PASSWORD;TrustServerCertificate=True" >> "$GITHUB_ENV"
+          export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+          for _ in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Running}}' sql)" != true ]; then
+              echo "The SQL Server container stopped."
+              docker logs sql
+              exit 1
+            fi
+            if docker exec -e SQLCMDPASSWORD sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q "SELECT 1" > /dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          echo "The SQL Server did not answer in 2 minutes."
+          docker logs sql
+          exit 1
+      - name: Migrations on an empty SQL Server, and the indexes' rules
+        run: dotnet test services/api/Baseline.Api.IntegrationTests --no-build --configuration Release
       - name: The API's image builds, with the UI in it (no push)
         run: docker build -f services/api/Dockerfile -t api:ci .
+      # The EF tool's design-time package is for migrations only and must not ship (PackageReference Publish="false").
+      - name: The image has no design-time EF package
+        run: |
+          files="$(docker run --rm --entrypoint ls api:ci /app)"
+          echo "$files"
+          if echo "$files" | grep -q 'Microsoft.EntityFrameworkCore.Design'; then
+            echo "Microsoft.EntityFrameworkCore.Design is in the image."
+            exit 1
+          fi
 
   evals-offline:
     name: Extraction evals (offline)

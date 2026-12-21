@@ -123,6 +123,54 @@ class DotnetLocal(unittest.TestCase):
         self.assertIn(['build-server', 'shutdown'], [line[2:4] for line in self.lines()])
         self.assertIn('oom_kill before', err)
 
+    def test_ef_builds_first_then_runs_the_tool_without_building(self):
+        self.add_lock_file()
+        process = self.run_script('ef', 'Some.Project', 'migrations', 'add', 'Initial')
+        _, err = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 0, err)
+        project = os.path.realpath('Some.Project')
+        started = [line[2:] for line in self.lines() if line[0] == 'start' and line[2] != 'build-server']
+        self.assertEqual(started, [
+            ['tool', 'restore'],
+            ['build', '-m:1', '-nodeReuse:false', '-p:UseSharedCompilation=false', '-p:RestoreLockedMode=true', project],
+            ['tool', 'run', 'dotnet-ef', 'migrations', 'add', 'Initial', '--project', project, '--no-build'],
+        ])
+
+    def test_ef_runs_in_the_repository_so_the_tool_manifest_is_found(self):
+        self.add_lock_file()
+        self.env['PWD_LOG'] = os.path.join(self.dir, 'pwd')
+        fake = self.env['DOTNET']
+        with open(fake, 'a') as f:
+            f.write('if [ "$1" = tool ]; then pwd -P >> "$PWD_LOG"; fi\n')
+        process = self.run_script('ef', 'Some.Project', 'dbcontext', 'info')
+        _, err = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 0, err)
+        with open(self.env['PWD_LOG']) as f:
+            self.assertEqual({line.strip() for line in f}, {os.path.realpath(self.repo)})
+
+    def test_ef_refuses_before_any_lock_file_exists(self):
+        process = self.run_script('ef', 'Some.Project', 'migrations', 'list')
+        _, err = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 3)
+        self.assertEqual(self.lines(), [])
+
+    def test_ef_without_a_project_is_a_usage_error(self):
+        self.add_lock_file()
+        process = self.run_script('ef')
+        process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 2)
+        self.assertEqual(self.lines(), [])
+
+    def test_ef_stops_when_the_build_fails(self):
+        self.add_lock_file()
+        fake = self.env['DOTNET']
+        with open(fake, 'a') as f:
+            f.write('[ "$1" = build ] && exit 1\n')
+        process = self.run_script('ef', 'Some.Project', 'migrations', 'list')
+        process.communicate(timeout=30)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertNotIn(['tool', 'run'], [line[2:4] for line in self.lines() if line[0] == 'start'])
+
     def test_refuses_another_command(self):
         process = self.run_script('run')
         process.communicate(timeout=30)

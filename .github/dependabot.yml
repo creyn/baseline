@@ -47,12 +47,19 @@ updates:
     directories:
       - /services/extractor
       - /services/api
+      # The SQL Server image of the CI integration tests. To check on the first Dependabot run: that it reads
+      # the 2022-CUnn-ubuntu-22.04 tag and proposes new CUs, and that the ignore below holds back SQL Server 2025.
+      - /services/api/Baseline.Api.IntegrationTests/sql
     schedule:
       interval: monthly
     open-pull-requests-limit: 1
     cooldown:
       default-days: 14
     ignore:
+      # SQL Server stays on 2022 until a separate decision. The tags start with the year (2022-CU27-...), so
+      # a version range on the year may or may not be read; this is part of the check above.
+      - dependency-name: mssql/server
+        versions: ['>=2023']
       # ADR-0020 point 4: Python stays 3.12 until a separate decision. The tag has no digest,
       # so until then this entry opens no pull requests; pin a digest to get base image updates.
       - dependency-name: python
@@ -92,7 +99,12 @@ updates:
   # ADR-0020 point 1: nuget joins with the API. Every project has its own packages.lock.json, which
   # Dependabot updates with the package. One open pull request, like Actions and Docker.
   - package-ecosystem: nuget
-    directory: /services/api
+    # "/" is for .config/dotnet-tools.json (dotnet-ef, pinned to the version of the EF packages). To check on the
+    # first Dependabot run: that the nuget ecosystem reads the tool manifest. If it does not, the manifest moves
+    # with the EF packages by hand (AGENTS.md, ".NET on the small machine").
+    directories:
+      - /services/api
+      - /
     schedule:
       interval: monthly
     open-pull-requests-limit: 1
@@ -101,6 +113,9 @@ updates:
       semver-minor-days: 14
       semver-major-days: 30
     groups:
+      # The EF Core packages and the EF tool move together, majors too. First, because a package goes to the first group that matches.
+      ef-core:
+        patterns: ['Microsoft.EntityFrameworkCore*', 'dotnet-ef']
       nuget:
         patterns: ['*']
         update-types: [minor, patch]

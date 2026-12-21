@@ -1,12 +1,12 @@
 # Data model
 
-The tables in Azure SQL, written by the API only ([ADR-0002](adr/0002-languages-dotnet-python-and-typescript.md)). This is the first version: it covers the import path, from the upload to results waiting for review. Each later change adds its tables here (users and consent, fragments, aliases, normalised values, review corrections).
+The tables in Azure SQL, written by the API only ([ADR-0002](adr/0002-languages-dotnet-python-and-typescript.md)). This is the first version: it covers the import path, from the upload to results waiting for review. The tables of sign-in, consent and the daily limit are at the end. Each later change adds its tables here (fragments, aliases, normalised values, review corrections).
 
 The decisions behind it: identifiers and statuses in [ADR-0006](adr/0006-document-lifecycle-and-review.md), results in [ADR-0007](adr/0007-extraction-with-document-intelligence-and-an-llm.md) and [ADR-0011](adr/0011-lab-parameters-units-and-ranges.md), isolation in [ADR-0010](adr/0010-identity-users-and-consent.md) and [ADR-0015](adr/0015-internal-user-id-and-log-identifiers.md), deletion in [ADR-0012](adr/0012-deletion-and-retention.md). What extraction writes is in the `text` contract ([contracts/](../contracts/README.md)).
 
 ## Rules for every table
 
-- **Every table has `UserId`** (`uniqueidentifier`, our own UUIDv7 for the person, never the Entra `oid`; [ADR-0015](adr/0015-internal-user-id-and-log-identifiers.md)) and a Row-Level Security policy on it. Background work sets the user from the message before it touches a table.
+- **Every table has `UserId`** (`uniqueidentifier`, our own UUIDv7 for the person, never the Entra `oid`; [ADR-0015](adr/0015-internal-user-id-and-log-identifiers.md)) and a Row-Level Security policy on it. `User` is the one exception: its `Id` is the user id, and its policy also lets sign-in find a row by `ExternalId`. Only `Consent.UserId` has a foreign key to `User` (see `Consent`). Background work sets the user from the message before it touches a table.
 - **Keys are UUIDv7** made by the API (`uniqueidentifier`).
 - **Times written by the system** are `datetimeoffset` in UTC. Dates read from a document keep the offset of their zone.
 - **Hashes** are `binary(32)` (SHA-256).
@@ -37,8 +37,8 @@ One masked upload of a document, or a reprocessed copy of one.
 | `UserId` | uniqueidentifier | |
 | `ZipSha256` | binary(32) | the hash of the uploaded ZIP; null for a reprocessed copy |
 | `ReprocessOf` | uniqueidentifier, null | the version whose checked ZIP was copied (U9); no foreign key, because a failed source is deleted ([ADR-0016](adr/0016-retry-replaces-a-failed-version.md)) |
-| `Status` | varchar(16) | `Uploaded`, `Blocked`, `PendingReview`, `Approved`, `Archived`, `Superseded`, `Failed` |
-| `FailReason` | varchar(16), null | `integrity`, `check_error`, `extract_invalid`, `extract_error`, `no_results`, `timeout`. A failed version is deleted when the document gets a new version ([ADR-0016](adr/0016-retry-replaces-a-failed-version.md)) |
+| `Status` | varchar(16) | `Uploaded`, `Blocked`, `PendingReview`, `Approved`, `Archived`, `Superseded`, `Failed`; a CHECK constraint holds the list (`VersionStatus` in [Entities.cs](../services/api/Baseline.Api/Data/Entities.cs)) |
+| `FailReason` | varchar(16), null | `integrity`, `check_error`, `extract_invalid`, `extract_error`, `no_results`, `timeout`; a CHECK constraint holds the list (`FailReason` in Entities.cs). A failed version is deleted when the document gets a new version ([ADR-0016](adr/0016-retry-replaces-a-failed-version.md)) |
 | `StatusChangedAt` | datetimeoffset | the sweeper reads it |
 | `ResendCount` | tinyint | how many times the sweeper sent the first message again (at most 3) |
 | `BlockedRegions` | nvarchar(max), null | JSON: page and rectangle, never text (`Blocked`) |
@@ -85,15 +85,15 @@ One result of one version, as extracted. Written in the same transaction that se
 | `RangeText` | nvarchar(2000), null | as printed, every line and band |
 | `RangeLow` | nvarchar(50), null | as printed |
 | `RangeHigh` | nvarchar(50), null | as printed |
-| `RangeKind` | varchar(8) | `interval`, `lt`, `gt`, `text`, `none` |
-| `LabFlag` | char(1), null | `H` or `L`, mapped by code from `LabFlagPrinted` |
+| `RangeKind` | varchar(8) | `interval`, `lt`, `gt`, `text`, `none`; a CHECK constraint holds the list (`RangeKind` in Entities.cs), a test keeps it equal to the `range.kind` enum of `text.v1` |
+| `LabFlag` | char(1), null | `H` or `L`, mapped by code from `LabFlagPrinted`; a CHECK constraint holds the list (`LabFlag` in Entities.cs), a test keeps it equal to the `flag` enum of `text.v1` |
 | `LabFlagPrinted` | nvarchar(10), null | the laboratory's marker as printed: "H", "↑", "*" |
-| `Icd9` | varchar(10), null | |
+| `Icd9` | nvarchar(10), null | as printed |
 | `Material` | nvarchar(100), null | |
 | `Condition` | nvarchar(100), null | as printed: "na czczo", "po 2 h" |
 | `Method` | nvarchar(400), null | |
 | `Analyser` | nvarchar(200), null | |
-| `SuggestedParameter` | varchar(64), null | the model's proposal for `ParameterCode`; empty until the dictionary exists |
+| `SuggestedParameter` | nvarchar(64), null | the model's proposal for `ParameterCode`; empty until the dictionary exists |
 | `CollectedAt` | datetimeoffset, null | the date the trend uses, `collectedAt` from the `text` blob (the rule is in [the design](../openspec/changes/archive/2026-11-26-add-extraction/design.md)); required before approval, corrected on review |
 | `CollectedHasTime` | bit | false: a date without a printed time, stored at midnight |
 | `LowConfidence` | bit | an OCR word of the value or unit is below the confidence threshold; the review marks the result for checking ([ADR-0018](adr/0018-unread-results-and-low-confidence-words.md)) |
@@ -105,9 +105,48 @@ Trend queries join `Version` and read only `Status = 'Approved'` (G4). Indexes: 
 
 The review removes rejected rows and applies corrections at approval (U3). Numbers, normalised values and computed flags are added by the changes for review and normalisation ([ADR-0011](adr/0011-lab-parameters-units-and-ranges.md)). They are derived, so they can be recomputed.
 
+## User
+
+One person who gave consent. Made by the API when the consent is given, with the `User` and `Consent` rows in one transaction ([ADR-0015](adr/0015-internal-user-id-and-log-identifiers.md)).
+
+| Column | Type | Notes |
+|---|---|---|
+| `Id` | uniqueidentifier | PK, `userId`: our own UUIDv7, used by every other table, blob path, message and log entry |
+| `ExternalId` | varchar(128) | the Entra `oid`; the only column in this table that holds it (the deletion marker holds it too, ADR-0015 point 2). Length: a starting value |
+| `Issuer` | varchar(256) | the sign-in issuer of the `oid`. Length: a starting value |
+| `CreatedAt` | datetimeoffset | |
+
+Unique index on `ExternalId`: sign-in reads the user by it once, then everything uses `userId`. It also stops two consents of one person at once: the second insert violates the index, and the losing request reads the winner's row and goes on, as the upload does for `Document`. The deletion change adds the user's status (`Deleting`) and the deletion marker ([ADR-0012](adr/0012-deletion-and-retention.md), point 3).
+
+## Consent
+
+The consent of a user to one version of the consent text.
+
+| Column | Type | Notes |
+|---|---|---|
+| `UserId` | uniqueidentifier | PK with `TextVersion` |
+| `TextVersion` | varchar(32) | the version of the text in the UI's locale files. Length: a starting value |
+| `GivenAt` | datetimeoffset | |
+
+The key (`UserId`, `TextVersion`) makes consent given twice one row. `UserId` is a foreign key to `User`, with cascade: deleting a user deletes the consents. It is the only `UserId` with a foreign key to `User`.
+
+## DailyUsage
+
+The imports of a user on one UTC day, for the daily limit ([ADR-0013](adr/0013-application-security-baseline.md)).
+
+| Column | Type | Notes |
+|---|---|---|
+| `UserId` | uniqueidentifier | PK with `Day` |
+| `Day` | date | the UTC day |
+| `Imports` | int | the imports counted that day |
+
+The first import of a day makes the row with `MERGE … WITH (HOLDLOCK)`, so two first imports cannot collide. Later imports run `UPDATE … WHERE Imports < @limit`; zero rows changed means the limit is reached.
+
 ## Life of the rows
 
 - **Create:** the upload inserts `Document` (or finds it) and `Version`. `Extracted` inserts the `Extraction` and `LabResult` rows, stores the document dates on the version and sets `PendingReview`, in one transaction, after the API has read the `text` blob.
 - **Retry:** `Extracted` delivered twice: the second update changes zero rows, the transaction rolls back, the message is completed.
 - **Change:** only the review changes results; only forward-only updates change statuses.
 - **Delete:** deleting a document deletes its versions, extractions and results by cascade, then its blobs ([ADR-0012](adr/0012-deletion-and-retention.md)). A new version deletes the document's `Failed` versions, then their blobs ([ADR-0016](adr/0016-retry-replaces-a-failed-version.md)); nothing cascades from that, because `Extraction` and `LabResult` rows are written only with `PendingReview`.
+- **User and Consent, create:** giving consent inserts `User` and `Consent` in one transaction, with the `userId` made before. **Retry:** the same consent again, or two at once, violates the unique `ExternalId` or the key of `Consent`; the request reads the existing rows and answers as the first did. **Delete:** deleting a user deletes its consents by cascade; the rest of an account's deletion is the saga of [ADR-0012](adr/0012-deletion-and-retention.md), point 3, with the user's status and the deletion marker, which the deletion change adds.
+- **DailyUsage, create:** the first import of a UTC day makes the row. **Retry:** the same first import twice at once finds the row made by the other. **Change:** only the conditional `UPDATE … WHERE Imports < @limit`. **Delete:** rows of a past day are not read again; deleting an account removes them in the deletion saga.
