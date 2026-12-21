@@ -208,12 +208,12 @@ public sealed class RowLevelSecurityTests(SqlServerFixture sql) : IClassFixture<
     {
         await using var db = sql.NewApiContext(Guid.CreateVersion7());
 
-        // Permission errors, read from CI: 262 for CREATE TABLE, 229 for data rights, 33268 for the policy. ALTER TABLE
-        // and DROP SECURITY POLICY may answer "not found or no permission" (15151, 1088) instead.
+        // Permission errors, read from CI: 262 for CREATE TABLE, 229 for data rights, 33268 for altering the policy,
+        // 3701 for dropping it ("does not exist or no permission"). ALTER TABLE answers 1088 or 15151.
         await AssertRefused(db, "CREATE TABLE [dbo].[Evil] ([Id] int)", 262);
         await AssertRefused(db, "ALTER TABLE [dbo].[Document] ADD [Evil] int", 1088, 15151);
         await AssertRefused(db, "ALTER SECURITY POLICY [security].[UserIsolation] WITH (STATE = OFF)", 33268);
-        await AssertRefused(db, "DROP SECURITY POLICY [security].[UserIsolation]", 33268, 15151, 1088);
+        await AssertRefused(db, "DROP SECURITY POLICY [security].[UserIsolation]", 3701);
         await AssertRefused(db, "DELETE FROM [dbo].[__EFMigrationsHistory]", 229);
         await AssertRefused(db, "SELECT COUNT(*) FROM [dbo].[__EFMigrationsHistory]", 229);
 
