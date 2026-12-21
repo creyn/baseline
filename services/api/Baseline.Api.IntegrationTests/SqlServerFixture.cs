@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Baseline.Api.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -66,6 +67,10 @@ public sealed class SqlServerFixture : IAsyncLifetime
             await db.Database.EnsureDeletedAsync();
         }
         SqlConnection.ClearAllPools();
+        if (_apiLogin == "")
+        {
+            return; // The login was never made: InitializeAsync failed before it.
+        }
         await using var master = new SqlConnection(new SqlConnectionStringBuilder(_admin.ConnectionString) { InitialCatalog = "master" }.ConnectionString);
         await master.OpenAsync();
         await Execute(master, $"DROP LOGIN [{_apiLogin}];");
@@ -105,7 +110,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
         db.Users.Add(new User { Id = userId, ExternalId = externalId, Issuer = "https://issuer.example", CreatedAt = now });
         db.Consents.Add(new Consent { UserId = userId, TextVersion = "v1", GivenAt = now });
         db.DailyUsages.Add(new DailyUsage { UserId = userId, Day = DateOnly.FromDateTime(now.UtcDateTime), Imports = 1 });
-        db.Documents.Add(new Document { Id = documentId, UserId = userId, OriginalSha256 = Hash(1), CreatedAt = now });
+        db.Documents.Add(new Document { Id = documentId, UserId = userId, OriginalSha256 = RandomNumberGenerator.GetBytes(32), CreatedAt = now });
         db.Versions.Add(new DocumentVersion
         {
             Id = versionId,

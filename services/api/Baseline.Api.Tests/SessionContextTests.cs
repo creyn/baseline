@@ -61,6 +61,27 @@ public sealed class SessionContextTests
     }
 
     [Fact]
+    public void The_user_cannot_change_once_a_connection_has_taken_it()
+    {
+        var user = new DbUser { UserId = Guid.CreateVersion7() };
+        using var connection = new SqlConnection();
+        SessionContext.Commands(connection, user);
+
+        Assert.Throws<InvalidOperationException>(() => user.UserId = Guid.CreateVersion7());
+        Assert.Throws<InvalidOperationException>(() => user.ExternalId = "oid-2");
+    }
+
+    [Fact]
+    public void The_user_can_change_before_any_connection_takes_it()
+    {
+        var user = new DbUser { UserId = Guid.CreateVersion7() };
+        user.UserId = Guid.CreateVersion7();
+        user.ExternalId = "oid-1";
+
+        Assert.Equal("oid-1", user.ExternalId);
+    }
+
+    [Fact]
     public void A_value_with_quotes_stays_a_parameter_and_never_joins_the_SQL()
     {
         const string hostile = "x'; DROP TABLE [User]; --";

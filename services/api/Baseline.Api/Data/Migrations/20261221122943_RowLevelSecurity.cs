@@ -74,6 +74,17 @@ namespace Baseline.Api.Data.Migrations
             migrationBuilder.Sql("DROP FUNCTION [security].[UserRowPredicate];");
             migrationBuilder.Sql("DROP FUNCTION [security].[UserPredicate];");
             migrationBuilder.Sql("DROP SCHEMA [security];");
+            // A role with members cannot be dropped: take the members out first.
+            migrationBuilder.Sql(
+                """
+                DECLARE @sql nvarchar(max) = N'';
+                SELECT @sql += N'ALTER ROLE ' + QUOTENAME(r.name) + N' DROP MEMBER ' + QUOTENAME(m.name) + N';'
+                FROM sys.database_role_members rm
+                JOIN sys.database_principals r ON r.principal_id = rm.role_principal_id
+                JOIN sys.database_principals m ON m.principal_id = rm.member_principal_id
+                WHERE r.name IN (N'api', N'sweeper');
+                EXEC (@sql);
+                """);
             migrationBuilder.Sql("DROP ROLE [api];");
             migrationBuilder.Sql("DROP ROLE [sweeper];");
         }

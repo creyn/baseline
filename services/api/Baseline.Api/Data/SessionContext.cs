@@ -14,18 +14,46 @@ public interface IDbUser
     /// <summary>Our own user id (ADR-0015). Sets what every table with <c>UserId</c> shows.</summary>
     Guid? UserId { get; }
 
-    /// <summary>The Entra <c>oid</c>. Only sign-in and consent set it alone: it lets <c>User</c> be found by it.</summary>
+    /// <summary>The Entra <c>oid</c>. It lets <c>User</c> be found by it: sign-in sets only this one, consent sets both.</summary>
     string? ExternalId { get; }
+
+    /// <summary>Called when a connection takes the user. From then on the user cannot change (see <see cref="DbUser"/>).</summary>
+    void Freeze();
 }
 
 /// <summary>
 /// The scoped holder of the user. The API (sign-in, from task 6) and background handlers (the status consumer,
 /// from the message) set it before the first query of the scope: a connection takes it when it opens.
+/// Once a connection has taken it, changing it throws: the open connection would keep the old user, silently.
+/// A new user needs a new scope (sign-in, then the work of the user).
 /// </summary>
 public sealed class DbUser : IDbUser
 {
-    public Guid? UserId { get; set; }
-    public string? ExternalId { get; set; }
+    private Guid? _userId;
+    private string? _externalId;
+    private bool _frozen;
+
+    public Guid? UserId
+    {
+        get => _userId;
+        set { EnsureNotFrozen(); _userId = value; }
+    }
+
+    public string? ExternalId
+    {
+        get => _externalId;
+        set { EnsureNotFrozen(); _externalId = value; }
+    }
+
+    public void Freeze() => _frozen = true;
+
+    private void EnsureNotFrozen()
+    {
+        if (_frozen)
+        {
+            throw new InvalidOperationException("A connection has taken the user already. Open a new scope for another user.");
+        }
+    }
 }
 
 /// <summary>The session context keys of the policy <c>security.UserIsolation</c> (docs/data-model.md).</summary>
@@ -40,6 +68,7 @@ internal static class SessionContext
     /// </summary>
     public static List<DbCommand> Commands(DbConnection connection, IDbUser user)
     {
+        user.Freeze();
         var commands = new List<DbCommand>();
         if (user.UserId is { } userId)
         {

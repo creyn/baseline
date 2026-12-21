@@ -60,13 +60,12 @@ public sealed class RowLevelSecurityTests(SqlServerFixture sql) : IClassFixture<
     public async Task A_user_sees_only_their_own_rows_without_any_filter(string table, string column)
     {
         var a = await sql.AddPerson();
-        var b = await sql.AddPerson();
+        await sql.AddPerson();
         await using var db = sql.NewApiContext(a.UserId);
 
         var owners = await Owners(db, table, column);
 
-        Assert.Equal([a.UserId], owners); // B has a row in the same table, and it is not here.
-        Assert.NotEqual(a.UserId, b.UserId);
+        Assert.Equal([a.UserId], owners); // Another user has a row in the same table, and it is not here.
     }
 
     [Theory]
@@ -184,14 +183,14 @@ public sealed class RowLevelSecurityTests(SqlServerFixture sql) : IClassFixture<
 
         await using (var dbA = sql.NewApiContext(a.UserId, applicationName: pool, maxPoolSize: 1))
         {
-            spidA = (await dbA.Database.SqlQueryRaw<int>("SELECT @@SPID AS Value").ToListAsync()).Single();
+            spidA = (await dbA.Database.SqlQueryRaw<int>("SELECT CAST(@@SPID AS int) AS Value").ToListAsync()).Single();
             Assert.Equal([a.UserId], await Owners(dbA, "Document", "UserId"));
         }
 
         // Setting the context again must not fail as read-only, and must not show A's rows.
         await using (var dbB = sql.NewApiContext(b.UserId, applicationName: pool, maxPoolSize: 1))
         {
-            spidB = (await dbB.Database.SqlQueryRaw<int>("SELECT @@SPID AS Value").ToListAsync()).Single();
+            spidB = (await dbB.Database.SqlQueryRaw<int>("SELECT CAST(@@SPID AS int) AS Value").ToListAsync()).Single();
             Assert.Equal([b.UserId], await Owners(dbB, "Document", "UserId"));
         }
 
@@ -209,16 +208,25 @@ public sealed class RowLevelSecurityTests(SqlServerFixture sql) : IClassFixture<
     {
         await using var db = sql.NewApiContext(Guid.CreateVersion7());
 
-        await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlRawAsync("CREATE TABLE [dbo].[Evil] ([Id] int)"));
-        await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlRawAsync("ALTER TABLE [dbo].[Document] ADD [Evil] int"));
-        await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlRawAsync("ALTER SECURITY POLICY [security].[UserIsolation] WITH (STATE = OFF)"));
-        await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlRawAsync("DROP SECURITY POLICY [security].[UserIsolation]"));
-        await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlRawAsync("DELETE FROM [dbo].[__EFMigrationsHistory]"));
+        // The numbers are the developer's guesses, to check in CI: 262 and 229 are "permission denied"; the policy
+        // and ALTER TABLE statements may give 15151 or 1088.
+        await AssertRefused(db, "CREATE TABLE [dbo].[Evil] ([Id] int)", 262);
+        await AssertRefused(db, "ALTER TABLE [dbo].[Document] ADD [Evil] int", 1088, 15151);
+        await AssertRefused(db, "ALTER SECURITY POLICY [security].[UserIsolation] WITH (STATE = OFF)", 15151, 1088);
+        await AssertRefused(db, "DROP SECURITY POLICY [security].[UserIsolation]", 15151, 1088);
+        await AssertRefused(db, "DELETE FROM [dbo].[__EFMigrationsHistory]", 229);
+        await AssertRefused(db, "SELECT COUNT(*) FROM [dbo].[__EFMigrationsHistory]", 229);
 
         await using var admin = sql.NewContext();
         var enabled = await admin.Database.SqlQueryRaw<int>(
             "SELECT CAST(is_enabled AS int) AS Value FROM sys.security_policies WHERE name = N'UserIsolation'").ToListAsync();
         Assert.Equal([1], enabled);
+    }
+
+    private static async Task AssertRefused(BaselineDbContext db, string statement, params int[] numbers)
+    {
+        var refused = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlRawAsync(statement));
+        Assert.Contains(refused.Number, numbers);
     }
 
     private static void AssertBlocked(Exception? exception)
