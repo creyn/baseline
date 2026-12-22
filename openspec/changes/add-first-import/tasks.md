@@ -23,8 +23,8 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 - [x] 4.1 EF Core model of `docs/data-model.md` plus `User`, `Consent`, `DailyUsage`; the first migration
 - [x] 4.2 Row-Level Security: predicate functions (by `UserId`; `User` by `Id` or `ExternalId`; the `sweeper` role), filter and block predicates, the connection interceptor
-- [ ] 4.3 The `sweeper` role, its stored procedures, and the database users created from object ids
-- [ ] 4.4 CI: migrations on an empty SQL Server container; the isolation test (G3) and the sweeper role test
+- [x] 4.3 The `sweeper` role, its stored procedures, and the database users created from client ids
+- [x] 4.4 CI: migrations on an empty SQL Server container; the isolation test (G3) and the sweeper role test
 - [x] 4.5 `docs/data-model.md`: the new tables
 
 ## 5. Infrastructure
@@ -36,7 +36,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 ## 6. Sign-in and consent
 
-- [ ] 6.1 OpenID Connect with the certificate from Key Vault; `/signin` with a safe return path, `/signout`; sign-in runs before `TelemetryIdsMiddleware` (task 3.3), and a test checks `userId` on the request span and the log entry
+- [ ] 6.1 OpenID Connect with the certificate from Key Vault; `/signin` with a safe return path, `/signout`; sign-in runs before `TelemetryIdsMiddleware` (task 3.3), and a test checks `userId` on the request span and the log entry; sign-in is the API's first SQL connection, so the API wires `AddBaselineDatabase` here, checks `IS_MEMBER('sweeper') = 0` on its own connection at startup and refuses to start otherwise (`api` and `sweeper` never share a user)
 - [ ] 6.2 The session cookie, Data Protection keys in `keys` wrapped by Key Vault
 - [ ] 6.3 `GET /api/me`, `POST /api/consent` (idempotent, also at once), the cookie issued again with `userId`; 401 and 403 rules; `Consent:CurrentVersion` and its test against the locale file
 - [ ] 6.4 Antiforgery on every state-changing call and `POST /signout` (task 7.3 of the archived add-review-screen)

@@ -16,7 +16,8 @@ public sealed record Person(Guid UserId, string ExternalId, Guid DocumentId, Gui
 /// <para>
 /// Row-Level Security applies to every login, the admin of the test server included: a context that names no user
 /// sees no rows. So <see cref="NewContext"/> takes the user whose rows the test works with. The database also has one
-/// login that is a member of the role <c>api</c>, the rights of the API in production: <see cref="NewApiContext"/>.
+/// login that is a member of the role <c>api</c>, the rights of the API in production: <see cref="NewApiContext"/>. Another is a member of the role <c>sweeper</c>:
+/// <see cref="NewSweeperContext"/>.
 /// </para>
 /// </summary>
 public sealed class SqlServerFixture : IAsyncLifetime
@@ -27,6 +28,8 @@ public sealed class SqlServerFixture : IAsyncLifetime
     private string _database = "";
     private string _apiLogin = "";
     private string _apiLoginSecret = "";
+    private string _sweeperLogin = "";
+    private string _sweeperLoginSecret = "";
 
     public async Task InitializeAsync()
     {
@@ -41,23 +44,30 @@ public sealed class SqlServerFixture : IAsyncLifetime
             await db.Database.MigrateAsync();
         }
 
-        // Made at run time, never kept: the login exists only while the database does.
+        // Made at run time, never kept: the logins exist only while the database does.
         _apiLogin = $"api_{Guid.NewGuid():N}";
         _apiLoginSecret = $"Aa1!{Guid.NewGuid():N}";
+        _sweeperLogin = $"sweeper_{Guid.NewGuid():N}";
+        _sweeperLoginSecret = $"Aa1!{Guid.NewGuid():N}";
         await using var master = new SqlConnection(new SqlConnectionStringBuilder(_admin.ConnectionString) { InitialCatalog = "master" }.ConnectionString);
         await master.OpenAsync();
-        // CREATE LOGIN takes its secret as a literal, so the server builds the statement from a parameter.
-        await using (var create = new SqlCommand(
-            $$"""
-            DECLARE @sql nvarchar(max) = N'CREATE LOGIN [{{_apiLogin}}] WITH PASSWORD = ' + QUOTENAME(@secret, '''') + N', CHECK_POLICY = OFF;';
-            EXEC (@sql);
-            """, master))
-        {
-            create.Parameters.AddWithValue("@secret", _apiLoginSecret);
-            await create.ExecuteNonQueryAsync();
-        }
+        await CreateLogin(master, _apiLogin, _apiLoginSecret);
+        await CreateLogin(master, _sweeperLogin, _sweeperLoginSecret);
         await master.ChangeDatabaseAsync(_database);
         await Execute(master, $"CREATE USER [{_apiLogin}] FOR LOGIN [{_apiLogin}]; ALTER ROLE [api] ADD MEMBER [{_apiLogin}];");
+        await Execute(master, $"CREATE USER [{_sweeperLogin}] FOR LOGIN [{_sweeperLogin}]; ALTER ROLE [sweeper] ADD MEMBER [{_sweeperLogin}];");
+    }
+
+    // CREATE LOGIN takes its secret as a literal, so the server builds the statement from a parameter.
+    private static async Task CreateLogin(SqlConnection master, string login, string secret)
+    {
+        await using var create = new SqlCommand(
+            $$"""
+            DECLARE @sql nvarchar(max) = N'CREATE LOGIN [{{login}}] WITH PASSWORD = ' + QUOTENAME(@secret, '''') + N', CHECK_POLICY = OFF;';
+            EXEC (@sql);
+            """, master);
+        create.Parameters.AddWithValue("@secret", secret);
+        await create.ExecuteNonQueryAsync();
     }
 
     public async Task DisposeAsync()
@@ -67,13 +77,13 @@ public sealed class SqlServerFixture : IAsyncLifetime
             await db.Database.EnsureDeletedAsync();
         }
         SqlConnection.ClearAllPools();
-        if (_apiLogin == "")
-        {
-            return; // The login was never made: InitializeAsync failed before it.
-        }
         await using var master = new SqlConnection(new SqlConnectionStringBuilder(_admin.ConnectionString) { InitialCatalog = "master" }.ConnectionString);
         await master.OpenAsync();
-        await Execute(master, $"DROP LOGIN [{_apiLogin}];");
+        // An empty name: the login was never made, because InitializeAsync failed before it.
+        foreach (var login in new[] { _apiLogin, _sweeperLogin }.Where(login => login != ""))
+        {
+            await Execute(master, $"DROP LOGIN [{login}];");
+        }
     }
 
     /// <summary>A context as the test server's admin, working for the user, or for nobody when both are null.</summary>
@@ -97,6 +107,13 @@ public sealed class SqlServerFixture : IAsyncLifetime
         }
         return Create(builder.ConnectionString, userId, externalId);
     }
+
+    /// <summary>
+    /// A context as a member of the role <c>sweeper</c>, which has no right on any table: it can only execute the
+    /// procedures of the schema <c>sweeper</c>. It sets no user, as the sweeper does not work for one.
+    /// </summary>
+    public BaselineDbContext NewSweeperContext() =>
+        Create(new SqlConnectionStringBuilder(_admin.ConnectionString) { UserID = _sweeperLogin, Password = _sweeperLoginSecret }.ConnectionString, null, null);
 
     /// <summary>A new user with a row in every table, written with that user's own context.</summary>
     public async Task<Person> AddPerson()
@@ -146,6 +163,29 @@ public sealed class SqlServerFixture : IAsyncLifetime
         });
         await db.SaveChangesAsync();
         return new Person(userId, externalId, documentId, versionId);
+    }
+
+    /// <summary>
+    /// One more version of the person's document, written with that person's own context. Its ZIP hash is random,
+    /// so any number of them can exist next to the one <see cref="AddPerson"/> made.
+    /// </summary>
+    public async Task<Guid> AddVersion(Person person, string status, DateTimeOffset statusChangedAt, byte resendCount = 0)
+    {
+        var versionId = Guid.CreateVersion7();
+        await using var db = NewContext(person.UserId, person.ExternalId);
+        db.Versions.Add(new DocumentVersion
+        {
+            Id = versionId,
+            DocumentId = person.DocumentId,
+            UserId = person.UserId,
+            ZipSha256 = RandomNumberGenerator.GetBytes(32),
+            Status = status,
+            StatusChangedAt = statusChangedAt,
+            ResendCount = resendCount,
+            CreatedAt = statusChangedAt,
+        });
+        await db.SaveChangesAsync();
+        return versionId;
     }
 
     // A fixed byte pattern, not a real hash: only its uniqueness matters here.

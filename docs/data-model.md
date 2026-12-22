@@ -10,7 +10,7 @@ The decisions behind it: identifiers and statuses in [ADR-0006](adr/0006-documen
 - **One security policy, `security.UserIsolation`,** has a filter predicate and block predicates (after insert, after update) on every table with `UserId`, and on `User`. A table is visible and writable when its `UserId` (for `User`, its `Id`) equals `SESSION_CONTEXT(N'UserId')`, or the caller is a member of the role `sweeper`. `User` is also visible when `ExternalId` equals `SESSION_CONTEXT(N'ExternalId')`: sign-in sets only that key; consent sets both, so the `User` and `Consent` inserts pass. The user of a scope is set once: changing it after a connection took it throws. The two keys are set read-only by the connection interceptor (`SessionContextInterceptor`) when a connection opens, and nothing else sets them. **A connection with nothing set sees no rows**, the admin's too. A new table with `UserId` joins the policy in the migration that makes it; a test fails when a table of the model is missing from it.
 - **The predicates are `SCHEMABINDING`.** A later migration that changes or drops a column a predicate uses must first drop the policy and make it again.
 - **A migration that changes data** (not only the schema) runs as the migration job, which sets no user and so sees no rows. It must turn the policy off with `ALTER SECURITY POLICY [security].[UserIsolation] WITH (STATE = OFF)` and back on with `STATE = ON`, inside the migration.
-- **The role `api`** may select, insert, update and delete in `dbo` and nothing else: no DDL, and it cannot change the policy. The role `sweeper` exists, empty, so that the predicates compile; its rights come with its stored procedures.
+- **The role `api`** may select, insert, update and delete in `dbo` and nothing else: no DDL, and it cannot change the policy. The role `sweeper` has no right on any table; it only executes its stored procedures (see [Sweeper](#sweeper)).
 - **Keys are UUIDv7** made by the API (`uniqueidentifier`).
 - **Times written by the system** are `datetimeoffset` in UTC. Dates read from a document keep the offset of their zone.
 - **Hashes** are `binary(32)` (SHA-256).
@@ -145,6 +145,18 @@ The imports of a user on one UTC day, for the daily limit ([ADR-0013](adr/0013-a
 | `Imports` | int | the imports counted that day |
 
 The first import of a day makes the row with `MERGE … WITH (HOLDLOCK)`, so two first imports cannot collide. Later imports run `UPDATE … WHERE Imports < @limit`; zero rows changed means the limit is reached.
+
+## Sweeper
+
+The only code that works across users ([ADR-0010](adr/0010-identity-users-and-consent.md), point 6; [ADR-0005](adr/0005-asynchronous-import-pipeline.md), point 7). Its database user is a member of the role `sweeper`, which has **no right on any table**. It may only execute the procedures of the schema `sweeper`, which is owned by `dbo`, so ownership chaining lets them reach the tables. Row-Level Security lets the role through, and only through them. **The roles `api` and `sweeper` never share a user:** an API identity in both would see every user on every request. The script that makes a database user (`DatabaseUsers.CreateSql`) stops when the user is already a member of the other role, and the API refuses to start when `IS_MEMBER('sweeper')` is 1 on its own connection. The procedures take the thresholds as arguments: the age and the number of resends live in the code that calls them, not in SQL.
+
+| Procedure | What it does |
+|---|---|
+| `sweeper.StuckVersions @OlderThan` | `Id`, `DocumentId`, `UserId` and `ResendCount` of the versions `Uploaded` since before `@OlderThan`. Nothing else: no results, no hashes |
+| `sweeper.MarkResent @VersionId, @ResendCount` | Forward-only: adds 1 to `ResendCount` and sets `StatusChangedAt` where the version is `Uploaded` and its count is still `@ResendCount`. Returns the rows changed (`Changed`): 0 means another sweep was first. The API marks first and sends after. A crash between the two uses up one resend: after the last one, the version times out although that message was never sent. Accepted |
+| `sweeper.TimeOut @VersionId, @MaxResends, @OlderThan` | Sets `Failed` with the reason `timeout` where the version is `Uploaded`, `ResendCount` has reached `@MaxResends` and `StatusChangedAt` is before `@OlderThan`, so the last resend has waited its time too. Returns the rows changed |
+
+The deletion procedures come with U8 and U10.
 
 ## Life of the rows
 
