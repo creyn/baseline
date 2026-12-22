@@ -1,7 +1,10 @@
-// What the deploying identity cannot make (ADR-0024): two custom roles and a budget at subscription scope.
-// Run once by the owner, after the change with la-baseline-pause has been deployed by the Deploy workflow, and
-// again only when this file changes. The owner needs Owner or User Access Administrator on the subscription.
-//   az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<group> budgetStartDate=$(date +%Y-%m-01)
+// What the deploying identity cannot make: custom roles, a budget (ADR-0024) and resource locks (ADR-0004, point 6).
+// Run by the owner, and again only when this file changes. The owner needs Owner or User Access Administrator on
+// the subscription. Two runs for the change add-first-import (infra/README.md, "Set up, once"):
+//   1. before the Deploy workflow runs it, so that the role "Baseline blob delete" exists:
+//      az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<group> budgetStartDate=$(date +%Y-%m-01)
+//   2. after that deployment, when the SQL server and the Key Vault exist, with the locks:
+//      az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<group> budgetStartDate=$(date +%Y-%m-01) createLocks=true
 targetScope = 'subscription'
 
 @description('The production resource group (the one the Deploy workflow deploys to).')
@@ -12,6 +15,9 @@ param budgetAmount int = 15
 
 @description('First day of the current month, as yyyy-MM-dd. A start in the past must be within the current month.')
 param budgetStartDate string
+
+@description('Whether to put the CanNotDelete locks on the storage account, the SQL server and the Key Vault. Off for the first run, because the SQL server and the Key Vault do not exist before the first deployment of main.bicep; on for every run after it.')
+param createLocks bool = false
 
 var name = 'baseline'
 var groupId = subscriptionResourceId('Microsoft.Resources/resourceGroups', resourceGroupName)
@@ -57,6 +63,27 @@ resource pauseNetworkRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' =
   }
 }
 
+// "Baseline blob delete": the one data action that deletes a blob, for the API on `clean` only, where it may not
+// read or write (the page image is a later change). A data-only role: Storage Blob Data Contributor would also
+// let it read and write. main.bicep assigns it by the same id.
+resource blobDeleteRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+  name: guid(subscription().id, 'baseline-blob-delete')
+  properties: {
+    roleName: 'Baseline blob delete'
+    description: 'Lets the API of Baseline delete blobs in a container and nothing else: no read, no write, no list.'
+    type: 'CustomRole'
+    permissions: [
+      {
+        actions: []
+        notActions: []
+        dataActions: ['Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete']
+        notDataActions: []
+      }
+    ]
+    assignableScopes: [groupId] // the production group only
+  }
+}
+
 module assignments 'pause-roles.bicep' = {
   name: 'pause-roles'
   scope: resourceGroup(resourceGroupName)
@@ -64,6 +91,13 @@ module assignments 'pause-roles.bicep' = {
     modelRoleId: pauseModelRole.id
     networkRoleId: pauseNetworkRole.id
   }
+}
+
+// CanNotDelete on the three stores (ADR-0004, point 6). Contributor excludes writing locks, so the owner makes them.
+// Deleting one of these needs its lock removed by hand first.
+module locks 'locks.bicep' = if (createLocks) {
+  name: 'locks'
+  scope: resourceGroup(resourceGroupName)
 }
 
 // The budget replaces the hand-made one of 10 in the portal (ADR-0004); the owner deletes that one.

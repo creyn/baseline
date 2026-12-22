@@ -1,13 +1,14 @@
 name: Deploy
 
-# Builds the extractor's image, deploys infra/main.bicep to the production group and runs the smoke test
-# (ADR-0004, ADR-0019). On main when the extractor, its contracts, the infrastructure, the smoke test or
-# this workflow change (a README alone does not count), and on demand. Skipped until the owner has set the
+# Builds the images of the extractor, the API and the migration job, deploys infra/main.bicep to the production
+# group, runs the migration job, updates the API and runs the smoke tests (ADR-0004, ADR-0019). On main when the
+# extractor, the API, the UI, the contracts, the infrastructure, the smoke tests or this workflow change (a
+# README alone does not count), and on demand. Skipped until the owner has set the
 # production environment. No credentials: OIDC only. The one secret is the owner's alert address (ADR-0023), kept as a secret so the public logs mask it.
 on:
   push:
     branches: [main]
-    paths: ['services/extractor/**', 'contracts/**', '!contracts/api.*', '!contracts/examples/api.*', 'infra/**', 'tools/smoke/**', '.github/workflows/deploy.yml', '!**/README.md']
+    paths: ['services/extractor/**', 'services/api/**', 'web/**', 'contracts/**', 'infra/**', 'tools/smoke/**', '.github/workflows/deploy.yml', '!**/README.md']
   workflow_dispatch:
 
 permissions:
@@ -47,7 +48,7 @@ jobs:
           fi
 
   image:
-    name: Build and push the extractor's image
+    name: Build and push the images
     needs: check
     if: needs.check.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -56,20 +57,35 @@ jobs:
       packages: write
     outputs:
       image: ${{ steps.name.outputs.image }}
+      api: ${{ steps.name.outputs.api }}
+      migrate: ${{ steps.name.outputs.migrate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/baseline-extractor:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+        run: |
+          prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          {
+            echo "image=${prefix}/baseline-extractor:${GITHUB_SHA}"
+            echo "api=${prefix}/baseline-api:${GITHUB_SHA}"
+            echo "migrate=${prefix}/baseline-migrate:${GITHUB_SHA}"
+          } >> "$GITHUB_OUTPUT"
       - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # The API's Dockerfile makes two images from the repository root: the API (the default target) and the
+      # migration job's (target migrate).
       - run: docker build -f services/extractor/Dockerfile -t "${{ steps.name.outputs.image }}" .
-      - run: docker push "${{ steps.name.outputs.image }}"
+      - run: docker build -f services/api/Dockerfile -t "${{ steps.name.outputs.api }}" .
+      - run: docker build -f services/api/Dockerfile --target migrate -t "${{ steps.name.outputs.migrate }}" .
+      - run: |
+          docker push "${{ steps.name.outputs.image }}"
+          docker push "${{ steps.name.outputs.api }}"
+          docker push "${{ steps.name.outputs.migrate }}"
 
   deploy:
     name: Deploy and smoke test
     needs: image
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 45
+    timeout-minutes: 75 # the migration job may take 35 minutes, the telemetry check 10
     permissions:
       contents: read
       id-token: write
@@ -101,6 +117,23 @@ jobs:
             echo "::error::The AI services are paused by the cost limit (ADR-0024). Nothing was deployed. Resume on purpose with: gh workflow run deploy.yml -R creyn/baseline --ref main"
             exit 1
           fi
+      # `az containerapp` and `az monitor log-analytics` are extensions of the Azure CLI. To check: pin their versions.
+      - name: Azure CLI extensions
+        run: |
+          az extension add --name containerapp --only-show-errors
+          az extension add --name log-analytics --only-show-errors
+      # The Bicep gets the API's current image, so deploying it never changes the API's image: that happens only
+      # after the migration job succeeded. Before the first deployment the app does not exist: use the new image.
+      # A failed read fails the job; an app that is not there is an empty list.
+      - name: The API's current image
+        id: current
+        env:
+          GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          NEW_API_IMAGE: ${{ needs.image.outputs.api }}
+        run: |
+          current=$(az containerapp list -g "$GROUP" --query "[?name=='ca-baseline-api'].properties.template.containers[0].image | [0]" -o tsv)
+          echo "Current API image: ${current:-none (first deployment)}"
+          echo "image=${current:-$NEW_API_IMAGE}" >> "$GITHUB_OUTPUT"
       - name: Deploy the Bicep
         id: deploy
         env:
@@ -108,24 +141,85 @@ jobs:
         run: |
           az deployment group create -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "deploy-${GITHUB_RUN_ID}" \
             -f infra/main.bicep \
-            -p extractorImage="${{ needs.image.outputs.image }}" githubSubjectPrefix="${{ vars.OIDC_SUBJECT_PREFIX }}" \
+            -p extractorImage="${{ needs.image.outputs.image }}" apiImage="${{ steps.current.outputs.image }}" \
+            migrateImage="${{ needs.image.outputs.migrate }}" githubSubjectPrefix="${{ vars.OIDC_SUBJECT_PREFIX }}" \
             alertEmail="$ALERT_EMAIL" \
             --query properties.outputs -o json > outputs.json
-          for k in storageAccountUrl serviceBusNamespace smokeClientId smokeUserId evalsClientId documentIntelligenceEndpoint openAiEndpoint; do
+          for k in storageAccountUrl serviceBusNamespace smokeClientId smokeUserId evalsClientId documentIntelligenceEndpoint openAiEndpoint apiFqdn apiAppName migrateJobName logAnalyticsCustomerId; do
             echo "$k=$(jq -r ".$k.value" outputs.json)" >> "$GITHUB_OUTPUT"
           done
       - name: Endpoints for the owner (no secrets)
         run: |
           {
             echo "### Deployed"
-            echo "- image: ${{ needs.image.outputs.image }}"
+            echo "- extractor image: ${{ needs.image.outputs.image }}"
+            echo "- API image: ${{ needs.image.outputs.api }}"
+            echo "- migration image: ${{ needs.image.outputs.migrate }}"
+            echo "- API: https://${{ steps.deploy.outputs.apiFqdn }}"
             echo "- evals identity client id: ${{ steps.deploy.outputs.evalsClientId }}"
             echo "- Document Intelligence: ${{ steps.deploy.outputs.documentIntelligenceEndpoint }}"
             echo "- Azure OpenAI: ${{ steps.deploy.outputs.openAiEndpoint }}"
           } >> "$GITHUB_STEP_SUMMARY"
+      # The Bicep set the job's new image. A failed run stops the workflow here, and the API keeps its old image.
+      # The job's own output is in Log Analytics (table ContainerAppConsoleLogs_CL, job caj-baseline-migrate).
+      - name: Run the migrations
+        env:
+          GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          JOB: ${{ steps.deploy.outputs.migrateJobName }}
+          WAIT_SECONDS: '2100' # 35 minutes: the job's own timeout is 30 (a starting value)
+        run: |
+          execution=$(az containerapp job start -g "$GROUP" -n "$JOB" --query name -o tsv)
+          echo "Started execution $execution"
+          deadline=$((SECONDS + WAIT_SECONDS))
+          while true; do
+            status=$(az containerapp job execution show -g "$GROUP" -n "$JOB" --job-execution-name "$execution" --query properties.status -o tsv)
+            echo "Execution status: $status"
+            case "$status" in
+              Succeeded) break ;;
+              Failed|Stopped|Degraded|Unknown)  # to check: the list of statuses
+                echo "::error::The migration job ended as $status. The API keeps its previous image. See the job's logs in Log Analytics (ContainerAppConsoleLogs_CL), execution $execution."
+                exit 1 ;;
+            esac
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::The migration job did not end within ${WAIT_SECONDS} s (last status: $status). The API keeps its previous image."
+              exit 1
+            fi
+            sleep 15
+          done
+      - name: Update the API to its new image
+        env:
+          GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          APP: ${{ steps.deploy.outputs.apiAppName }}
+          IMAGE: ${{ needs.image.outputs.api }}
+        run: az containerapp update -g "$GROUP" -n "$APP" --image "$IMAGE" --query properties.latestRevisionName -o tsv
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      # The API step of the smoke test: GET /api/health and the security headers. Needs no sign-in.
+      - name: API smoke test
+        env:
+          HOST: ${{ steps.deploy.outputs.apiFqdn }}
+        run: python tools/smoke/api_smoke.py --host "$HOST" --wait 180 # a cold start; 180 s is a starting value
+      # The API's telemetry reached Application Insights: the health call above must show as a request. Signed in
+      # as the deploying identity, which reads the workspace. Ingestion takes minutes (a starting value: 10 minutes).
+      - name: Telemetry check
+        env:
+          WORKSPACE: ${{ steps.deploy.outputs.logAnalyticsCustomerId }}
+          WAIT_SECONDS: '600'
+        run: |
+          query="AppRequests | where TimeGenerated > ago(15m) | where Name has '/api/health' | summarize n = count()"
+          deadline=$((SECONDS + WAIT_SECONDS))
+          while true; do
+            # An error (for example a table that does not exist before the first request) counts as "not yet".
+            n=$(az monitor log-analytics query -w "$WORKSPACE" --analytics-query "$query" --query "[0].n" -o tsv 2>/dev/null || echo 0)
+            echo "Requests to /api/health in the last 15 minutes: ${n:-0}"
+            if [ "${n:-0}" -gt 0 ] 2>/dev/null; then break; fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::No request to /api/health reached Application Insights within ${WAIT_SECONDS} s. The API answers, so its telemetry is lost: check that the API's identity (AZURE_CLIENT_ID) has the role Monitoring Metrics Publisher on Application Insights."
+              exit 1
+            fi
+            sleep 30
+          done
       - name: Install
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core

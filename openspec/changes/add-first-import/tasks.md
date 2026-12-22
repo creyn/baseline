@@ -29,8 +29,8 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 ## 5. Infrastructure
 
-- [ ] 5.1 Bicep: SQL server (Entra admin: the job's identity; firewall: Azure services) and database, Key Vault, the `keys` container, the API app with its two identities, the migration job, roles (a custom delete-only role on `clean`), locks; the API app sets `APPLICATIONINSIGHTS_CONNECTION_STRING` and `AZURE_CLIENT_ID` (its own identity), because the API refuses to start outside Development without them (task 3.3)
-- [ ] 5.2 Deploy workflow: build the API image and the bundle; deploy the Bicep with the API's current image; run the job; then update the API's image; smoke test `GET /api/health`
+- [x] 5.1 Bicep: SQL server (Entra admin: the job's identity; firewall: Azure services) and database, Key Vault, the `keys` container, the API app with its two identities, the migration job, roles (a custom delete-only role on `clean`), locks; the API app sets `APPLICATIONINSIGHTS_CONNECTION_STRING` and `AZURE_CLIENT_ID` (its own identity), because the API refuses to start outside Development without them (task 3.3)
+- [x] 5.2 Deploy workflow: build the API image and the bundle; deploy the Bicep with the API's current image; run the job; then update the API's image; smoke test `GET /api/health`
 - [ ] 5.3 Alerts: dead letters on every queue, the SQL allowance, the log alert on `AccountDeleted`, `ConsentDeclined`, `CertificateExpiring`, `VersionFailed`
 - [ ] 5.4 `infra/README.md`: the owner's steps for the External ID tenant, the app registration, the certificate and the invitations
 
@@ -71,7 +71,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 ## 11. Status consumer
 
-- [ ] 11.1 The hosted service on `status`: `Blocked`, `Failed` (with `VersionFailed`), `Extracted` with the `text` blob, the document dates and one transaction
+- [ ] 11.1 The hosted service on `status`: `Blocked`, `Failed` (with `VersionFailed`), `Extracted` with the `text` blob, the document dates and one transaction; Bicep: the `status` queue scale rule of `ca-baseline-api` (task 5.1 left it out, because without this consumer it would keep the API awake on the smoke test's `Extracted` events)
 - [ ] 11.2 Tests: duplicates, a missing blob, an unknown major version, a deleted version, a database that resumes within the delivery
 
 ## 12. Review on the API
@@ -88,7 +88,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 ## 14. Sweeper
 
-- [ ] 14.1 Once at start and every 5 minutes while awake; resend up to 3 times, then `Failed (timeout)`; the daily `CertificateExpiring` check
+- [ ] 14.1 Once at start and every 5 minutes while awake; resend up to 3 times, then `Failed (timeout)`; the daily `CertificateExpiring` check; Bicep: the daily cron scale rule of `ca-baseline-api` (task 5.1 left it out until the sweeper exists)
 - [ ] 14.2 Tests with the sweeper's role only
 
 ## 15. After merge
