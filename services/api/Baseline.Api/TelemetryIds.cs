@@ -168,8 +168,28 @@ internal sealed class ExceptionMessageProcessor : BaseProcessor<LogRecord>
 /// </summary>
 internal sealed class ActivityExceptionProcessor : BaseProcessor<Activity>
 {
+    private const string EventsFieldName = "_events";
+
     private static readonly FieldInfo? Events =
-        typeof(Activity).GetField("_events", BindingFlags.Instance | BindingFlags.NonPublic);
+        typeof(Activity).GetField(EventsFieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>
+    /// Null when the type has the field this processor empties: an instance field, of a type that can be null.
+    /// Otherwise what is wrong, so that the start is refused instead of leaving exception messages in spans.
+    /// A changed meaning of the field cannot be seen here.
+    /// </summary>
+    internal static string? CheckEventsField(Type activityType)
+    {
+        var field = activityType.GetField(EventsFieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+        if (field is null)
+        {
+            return $"{activityType.FullName} has no instance field {EventsFieldName}.";
+        }
+
+        return field.FieldType.IsValueType && Nullable.GetUnderlyingType(field.FieldType) is null
+            ? $"The field {EventsFieldName} is of type {field.FieldType.FullName}, which cannot be emptied with null."
+            : null;
+    }
 
     public override void OnEnd(Activity data)
     {

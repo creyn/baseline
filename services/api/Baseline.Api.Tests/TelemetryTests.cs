@@ -877,3 +877,63 @@ public sealed class TelemetryTests
         }
     }
 }
+
+/// <summary>Task 5.1: the span processor that empties the events of an Activity uses a private field of .NET 10.</summary>
+public sealed class ActivityEventsFieldTests
+{
+    [Fact]
+    public void The_field_of_the_running_runtime_is_found()
+    {
+        Assert.Null(ActivityExceptionProcessor.CheckEventsField(typeof(Activity)));
+    }
+
+    [Fact]
+    public void A_renamed_field_is_reported_with_the_name_that_was_expected()
+    {
+        var problem = ActivityExceptionProcessor.CheckEventsField(typeof(EventsRenamed));
+
+        Assert.NotNull(problem);
+        Assert.Contains("_events", problem);
+    }
+
+    [Fact]
+    public void A_field_of_a_value_type_cannot_be_emptied_with_null_and_is_reported()
+    {
+        Assert.NotNull(ActivityExceptionProcessor.CheckEventsField(typeof(EventsAsInt)));
+    }
+
+    [Fact]
+    public void A_static_field_of_that_name_is_not_the_events_of_an_instance()
+    {
+        Assert.NotNull(ActivityExceptionProcessor.CheckEventsField(typeof(EventsStatic)));
+    }
+
+    [Fact]
+    public void The_start_is_refused_when_the_check_finds_a_problem()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => Telemetry.RequireEventsField(typeof(EventsRenamed)));
+
+        Assert.Contains("_events", error.Message);
+    }
+
+    private sealed class EventsRenamed
+    {
+#pragma warning disable CS0169
+        private object? _items;
+#pragma warning restore CS0169
+    }
+
+    private sealed class EventsAsInt
+    {
+#pragma warning disable CS0169
+        private int _events;
+#pragma warning restore CS0169
+    }
+
+    private sealed class EventsStatic
+    {
+#pragma warning disable CS0169
+        private static object? _events;
+#pragma warning restore CS0169
+    }
+}
