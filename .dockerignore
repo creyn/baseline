@@ -7,6 +7,9 @@
 # The API's image (services/api/Dockerfile): the API's sources and the UI's build input.
 !services/api/Directory.Build.props
 !services/api/Baseline.Api/**
+# The migration job's image: its script and the EF tool's manifest (the bundle).
+!services/api/migrate.sh
+!.config/dotnet-tools.json
 !web/package.json
 !web/package-lock.json
 !web/index.html
