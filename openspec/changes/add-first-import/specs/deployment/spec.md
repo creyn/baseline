@@ -2,7 +2,7 @@
 
 ### Requirement: The database
 
-The deployment SHALL create one Azure SQL serverless database under the free offer, on a logical server that accepts Entra authentication only, in the production group's region. The migration job's identity SHALL be the server's Entra admin; the migrations SHALL create the other database users from their identities' ids, without a Microsoft Graph permission. Migrations SHALL run as an EF Core bundle in a Container Apps job; the Deploy workflow SHALL update the API's image only after the job succeeded.
+The deployment SHALL create one Azure SQL serverless database under the free offer, on a logical server that accepts Entra authentication only, in the production group's region. The migration job's identity SHALL be the server's Entra admin; the migration job SHALL create the other database users from their identities' ids, without a Microsoft Graph permission. The job SHALL run the EF Core bundle, then create the database users, in one container of a second image built from the API's Dockerfile; the API's image SHALL NOT contain the bundle. The job is a Container Apps job; the Deploy workflow SHALL update the API's image only after the job succeeded.
 
 #### Scenario: A password login
 

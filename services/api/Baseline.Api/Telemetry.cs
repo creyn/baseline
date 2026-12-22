@@ -120,6 +120,7 @@ internal static class Telemetry
         });
         if (dropSensitive)
         {
+            RequireEventsField(typeof(Activity));
             otel.WithTracing(tracing => tracing.AddProcessor(new ActivityExceptionProcessor()));
         }
 
@@ -146,6 +147,16 @@ internal static class Telemetry
         }
 
         hooks.TelemetryExporter?.Invoke(otel);
+    }
+
+    /// <summary>Refuses to start when the span processor's private field of <see cref="Activity"/> is not as expected.</summary>
+    internal static void RequireEventsField(Type activityType)
+    {
+        if (ActivityExceptionProcessor.CheckEventsField(activityType) is { } problem)
+        {
+            throw new InvalidOperationException(
+                $"{problem} The span processor that removes exception messages cannot work; the runtime changed.");
+        }
     }
 
     private static void RequireSetting(string? value, string name)

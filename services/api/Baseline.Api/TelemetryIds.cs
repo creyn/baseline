@@ -164,12 +164,32 @@ internal sealed class ExceptionMessageProcessor : BaseProcessor<LogRecord>
 /// The runtime itself records such an event on a failed HTTP call, so this cannot be left to our own code.
 /// An event cannot be changed or removed through the public API, so the span's event list is emptied through its
 /// private field and the events are added again without the two tags. The field is that of .NET 10 (global.json);
-/// a test fails if the field is not found.
+/// a test fails if the field is not found, and the API refuses to start (Telemetry.RequireEventsField).
 /// </summary>
 internal sealed class ActivityExceptionProcessor : BaseProcessor<Activity>
 {
+    private const string EventsFieldName = "_events";
+
     private static readonly FieldInfo? Events =
-        typeof(Activity).GetField("_events", BindingFlags.Instance | BindingFlags.NonPublic);
+        typeof(Activity).GetField(EventsFieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>
+    /// Null when the type has the field this processor empties: an instance field, of a type that can be null.
+    /// Otherwise what is wrong, so that the start is refused instead of leaving exception messages in spans.
+    /// A changed meaning of the field cannot be seen here.
+    /// </summary>
+    internal static string? CheckEventsField(Type activityType)
+    {
+        var field = activityType.GetField(EventsFieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+        if (field is null)
+        {
+            return $"{activityType.FullName} has no instance field {EventsFieldName}.";
+        }
+
+        return field.FieldType.IsValueType && Nullable.GetUnderlyingType(field.FieldType) is null
+            ? $"The field {EventsFieldName} is of type {field.FieldType.FullName}, which cannot be emptied with null."
+            : null;
+    }
 
     public override void OnEnd(Activity data)
     {

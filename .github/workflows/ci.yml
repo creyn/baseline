@@ -129,6 +129,34 @@ jobs:
             echo "Microsoft.EntityFrameworkCore.Design is in the image."
             exit 1
           fi
+      # The migration job's image: the EF bundle and its script, from the same Dockerfile (design.md, "SQL").
+      - name: The migration image has the bundle and the script, and the API image has no bundle
+        run: |
+          docker build -f services/api/Dockerfile --target migrate -t migrate:ci .
+          files="$(docker run --rm --entrypoint ls migrate:ci /app)"
+          echo "$files"
+          for name in efbundle migrate.sh; do
+            if ! echo "$files" | grep -qx "$name"; then
+              echo "$name is not in the migration image."
+              exit 1
+            fi
+          done
+          if docker run --rm --entrypoint ls api:ci /app | grep -qx efbundle; then
+            echo "efbundle is in the API image."
+            exit 1
+          fi
+          # The bundle runs on the aspnet image, and the command is reached inside the real image: without
+          # settings it must refuse with exit code 1 and name a missing setting.
+          docker run --rm --entrypoint /app/efbundle migrate:ci --help > /dev/null
+          set +e
+          out="$(docker run --rm --entrypoint dotnet migrate:ci /app/Baseline.Api.dll database-users 2>&1)"
+          code=$?
+          set -e
+          echo "$out"
+          if [ "$code" -ne 1 ] || ! echo "$out" | grep -q "is required"; then
+            echo "database-users did not refuse missing settings (exit code $code)."
+            exit 1
+          fi
 
   evals-offline:
     name: Extraction evals (offline)
