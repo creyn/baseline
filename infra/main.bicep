@@ -1,5 +1,5 @@
 // Baseline on Azure, resource-group scope (ADR-0004, ADR-0019). Deployed by .github/workflows/deploy.yml.
-// This first version holds the extractor and what it needs; later changes add the API, the checker and SQL.
+// It holds the extractor, the API with its SQL database, Key Vault and migration job; the checker comes with its change.
 // No keys: every service signs in with Microsoft Entra ID, and local auth is off where Azure allows it.
 targetScope = 'resourceGroup'
 
@@ -9,6 +9,12 @@ param location string = 'swedencentral'
 
 @description('The extractor image, e.g. ghcr.io/creyn/baseline-extractor:<git sha>.')
 param extractorImage string
+
+@description('The API image, e.g. ghcr.io/creyn/baseline-api:<git sha>. The workflow passes the API\'s current image, so a deployment never changes it; it updates the image after the migration job succeeded. On the first deployment it passes the new one.')
+param apiImage string
+
+@description('The migration job image (the API Dockerfile, target migrate), e.g. ghcr.io/creyn/baseline-migrate:<git sha>.')
+param migrateImage string
 
 @description('GitHub repository subject prefix for OIDC, in the immutable-id form GitHub sends, e.g. repo:owner@123/baseline@456.')
 param githubSubjectPrefix string
@@ -40,6 +46,23 @@ var name = 'baseline'
 // ------------------------------------------------------------------ identities
 resource extractorId 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: 'id-${name}-extractor'
+  location: location
+}
+
+// The API app has two identities. The sweeper's has a database user in the role "sweeper" and no table rights (ADR-0010, point 6).
+resource apiId 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-${name}-api'
+  location: location
+}
+
+resource sweeperId 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-${name}-sweeper'
+  location: location
+}
+
+// The SQL server's Entra admin, and nothing else: it runs the migrations and makes the other database users.
+resource migrateId 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-${name}-migrate'
   location: location
 }
 
@@ -128,6 +151,12 @@ resource text 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05
   name: 'text'
 }
 
+// The API's Data Protection keys (the session cookie), wrapped by a key in Key Vault.
+resource keys 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobs
+  name: 'keys'
+}
+
 resource lifecycle 'Microsoft.Storage/storageAccounts/managementPolicies@2023-05-01' = {
   parent: storage
   name: 'default'
@@ -184,6 +213,82 @@ resource statusQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
   parent: bus
   name: 'status'
   properties: union(queueProperties, { deadLetteringOnMessageExpiration: false })
+}
+
+// ------------------------------------------------------------------ SQL (ADR-0004, ADR-0010; openspec add-first-import, design "SQL")
+// Entra authentication only: no SQL login and no password exist. The migration job's identity is the Entra admin;
+// the migration job makes the other database users from the client ids of their identities. API version 2025-01-01,
+// the newest non-preview one with `useFreeLimit` (checked 2026-12-22, Microsoft Learn, templates reference).
+resource sql 'Microsoft.Sql/servers@2025-01-01' = {
+  name: 'sql-${name}-${suffix}'
+  location: location
+  properties: {
+    // No administratorLogin and no administratorPassword. To check on the first deployment that the creation
+    // accepts that: the template reference of Microsoft Learn does not say.
+    minimalTlsVersion: '1.2'
+    publicNetworkAccess: 'Enabled' // the boundary is Entra-only sign-in and the database users (design, "The firewall")
+    administrators: {
+      administratorType: 'ActiveDirectory'
+      principalType: 'Application'
+      login: migrateId.name
+      sid: migrateId.properties.clientId // to check: Microsoft documents the application (client) id for an application admin, not the object id
+      tenantId: tenant().tenantId
+      azureADOnlyAuthentication: true
+    }
+  }
+}
+
+// "Allow Azure services": Container Apps without a virtual network have no fixed address (design, "The firewall").
+resource sqlAzureServices 'Microsoft.Sql/servers/firewallRules@2025-01-01' = {
+  parent: sql
+  name: 'AllowAllWindowsAzureIps'
+  properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
+}
+
+// The free offer (checked 2026-12-22, Microsoft Learn, "Deploy Azure SQL Database for free"): 100,000 vCore
+// seconds, 32 GB of data and 32 GB of backup storage per database per month. When the allowance runs out,
+// 'AutoPause' pauses the database until the next month instead of billing. A free database pauses after 15
+// minutes without a connection and the delay cannot be changed. To check: the template reference says
+// `useFreeLimit` is allowed on one database per subscription, the article says up to 10 per subscription.
+resource sqlDb 'Microsoft.Sql/servers/databases@2025-01-01' = {
+  parent: sql
+  name: 'baseline'
+  location: location
+  sku: { name: 'GP_S_Gen5', tier: 'GeneralPurpose', family: 'Gen5', capacity: 2 }
+  properties: {
+    useFreeLimit: true
+    freeLimitExhaustionBehavior: 'AutoPause'
+    maxSizeBytes: 34359738368
+    requestedBackupStorageRedundancy: 'Local'
+  }
+}
+
+// ------------------------------------------------------------------ Key Vault (ADR-0010, point 3)
+// Holds the sign-in certificate and the key that wraps the session's Data Protection keys. The deploying
+// identity cannot write to the data plane, so the certificate is the owner's manual step (infra/README.md).
+resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
+  name: 'kv-${name}-${suffix}'
+  location: location
+  properties: {
+    tenantId: tenant().tenantId
+    sku: { family: 'A', name: 'standard' }
+    enableRbacAuthorization: true
+    enableSoftDelete: true
+    enablePurgeProtection: true
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+// Made through the control plane, so the deploying identity can. A repeated deployment does not make a new
+// version (to check on the second deployment: Microsoft documents that an existing key is returned unchanged).
+resource dataProtectionKey 'Microsoft.KeyVault/vaults/keys@2023-07-01' = {
+  parent: vault
+  name: 'dataprotection'
+  properties: {
+    kty: 'RSA'
+    keySize: 2048
+    keyOps: ['wrapKey', 'unwrapKey']
+  }
 }
 
 // ------------------------------------------------------------------ AI services (ADR-0007, ADR-0017, ADR-0019)
@@ -411,7 +516,13 @@ var roles = {
   cognitiveUser: 'a97b65f3-24c7-4388-baec-2e87135dc908' // Cognitive Services User
   openAiUser: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd' // Cognitive Services OpenAI User
   metricsPublisher: '3913510d-42f4-4e42-8a64-420c390055eb' // Monitoring Metrics Publisher
+  keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6' // Key Vault Secrets User (a certificate with its private key is read as a secret)
+  keyVaultCryptoUser: '12338af0-0e69-4776-bea7-57ae8d297424' // Key Vault Crypto User (wrap and unwrap with a key)
 }
+
+// "Baseline blob delete": the one data action `blobs/delete`, made by infra/subscription.bicep because the
+// deploying identity cannot create roles. Its id is the same there. Run subscription.bicep before this file is deployed.
+var blobDeleteRoleId = guid(subscription().id, 'baseline-blob-delete')
 
 // The extractor: reads clean, writes text, receives from extract, sends to status, calls the AI services.
 resource extractorClean 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
@@ -471,8 +582,9 @@ resource evalsAoai 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 // The smoke test: writes clean and reads text under the test user's path only (G3), sends to extract.
 // The conditions limit data actions only. Storage Blob Data Contributor also allows deleting the container
-// itself (a management action); a data-only custom role needs rights the deploying identity does not have
-// (ADR-0019, consequences).
+// itself (a management action). A data-only custom role needs rights the deploying identity does not have;
+// infra/subscription.bicep makes one for the API ("Baseline blob delete"), and a smoke role of that kind could
+// be made the same way. The lock on the storage account blocks deleting the account itself (ADR-0019, consequences).
 var smokePath = '${smokeUserId}/'
 var smokeCleanCondition = '((!(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read\'}) AND !(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write\'}) AND !(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action\'}) AND !(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete\'})) OR (@Resource[Microsoft.Storage/storageAccounts/blobServices/containers/blobs:path] StringStartsWith \'${smokePath}\'))'
 var smokeTextCondition = '((!(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read\'})) OR (@Resource[Microsoft.Storage/storageAccounts/blobServices/containers/blobs:path] StringStartsWith \'${smokePath}\'))'
@@ -505,6 +617,95 @@ resource smokeExtract 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: extractQueue
   name: guid(extractQueue.id, smokeId.id, roles.busSender)
   properties: { principalId: smokeId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.busSender) }
+}
+
+// The API (the spec's "Least privilege per identity"): write and delete on incoming; read and delete on text;
+// delete only on clean; send on check; Data Owner on status; read and write on keys; the Key Vault roles; telemetry.
+resource apiVaultSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: vault
+  name: guid(vault.id, apiId.id, roles.keyVaultSecretsUser)
+  properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser) }
+}
+
+resource apiVaultCrypto 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: vault
+  name: guid(vault.id, apiId.id, roles.keyVaultCryptoUser)
+  properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultCryptoUser) }
+}
+
+resource apiKeys 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: keys
+  name: guid(keys.id, apiId.id, roles.blobContributor)
+  properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.blobContributor) }
+}
+
+// incoming: write and delete only (the spec); the checker reads there. Blob Data Contributor, minus the read action.
+var apiIncomingCondition = '(!(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read\'}))'
+
+resource apiIncoming 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: incoming
+  name: guid(incoming.id, apiId.id, roles.blobContributor)
+  properties: {
+    principalId: apiId.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.blobContributor)
+    condition: apiIncomingCondition
+    conditionVersion: '2.0'
+  }
+}
+
+// text: read and delete only. Storage Blob Data Contributor, minus the two data actions that write a blob.
+var apiTextCondition = '(!(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write\'}) AND !(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action\'}))'
+
+resource apiText 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: text
+  name: guid(text.id, apiId.id, roles.blobContributor)
+  properties: {
+    principalId: apiId.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.blobContributor)
+    condition: apiTextCondition
+    conditionVersion: '2.0'
+  }
+}
+
+// clean: delete only (the page image is a later change). The role id is the custom role of subscription.bicep.
+resource apiClean 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: clean
+  name: guid(clean.id, apiId.id, blobDeleteRoleId)
+  properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDeleteRoleId) }
+}
+
+resource apiCheck 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: checkQueue
+  name: guid(checkQueue.id, apiId.id, roles.busSender)
+  properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.busSender) }
+}
+
+resource apiStatus 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: statusQueue
+  name: guid(statusQueue.id, apiId.id, roles.busOwner)
+  properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.busOwner) }
+}
+
+resource apiMetrics 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: insights
+  name: guid(insights.id, apiId.id, roles.metricsPublisher)
+  properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.metricsPublisher) }
+}
+
+// The sweeper: send on check and extract. Its database user is made by the migration job. The migration
+// job's identity has no role here: it is the SQL server's admin and nothing else.
+resource sweeperCheck 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: checkQueue
+  name: guid(checkQueue.id, sweeperId.id, roles.busSender)
+  properties: { principalId: sweeperId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.busSender) }
+}
+
+resource sweeperExtract 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: extractQueue
+  name: guid(extractQueue.id, sweeperId.id, roles.busSender)
+  properties: { principalId: sweeperId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.busSender) }
 }
 
 // ------------------------------------------------------------------ Container Apps (ADR-0004: scale to zero)
@@ -573,6 +774,96 @@ resource extractor 'Microsoft.App/containerApps@2025-01-01' = {
   dependsOn: [extractorClean, extractorText, extractorExtract, extractorStatus, extractorDi, extractorAoai, extractorMetrics]
 }
 
+// The API and the UI, one image (ADR-0004: scales to zero). Two identities: the API's own for the
+// calls it makes, the sweeper's for its database user (design, "SQL"); every client names its identity's client id.
+// Only the HTTP rule for now. The `status` queue rule comes with the status consumer (tasks.md, group 11) and the
+// daily cron rule with the sweeper (task 14.1): a `status` rule without its consumer would keep the API awake on
+// the smoke test's Extracted events. No secret in the environment: the connection string names an identity.
+resource api 'Microsoft.App/containerApps@2025-01-01' = {
+  name: 'ca-${name}-api'
+  location: location
+  identity: { type: 'UserAssigned', userAssignedIdentities: { '${apiId.id}': {}, '${sweeperId.id}': {} } }
+  properties: {
+    environmentId: environment.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single' // the previous revision stays for a rollback (ADR-0004, point 5)
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'auto'
+        allowInsecure: false // HTTPS only
+      }
+    }
+    template: {
+      containers: [
+        {
+          name: 'api'
+          image: apiImage
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: [
+            { name: 'AZURE_CLIENT_ID', value: apiId.properties.clientId } // DefaultAzureCredential picks this identity
+            { name: 'Sweeper__ClientId', value: sweeperId.properties.clientId }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString } // an address, not a key: local auth is off
+            { name: 'ConnectionStrings__Sql', value: 'Server=tcp:${sql.properties.fullyQualifiedDomainName},1433;Database=${sqlDb.name};Authentication=Active Directory Managed Identity;User Id=${apiId.properties.clientId};Encrypt=True' }
+            { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
+            { name: 'DataProtection__BlobUri', value: '${storage.properties.primaryEndpoints.blob}${keys.name}' } // the keys container
+            { name: 'DataProtection__KeyUri', value: dataProtectionKey.properties.keyUri } // the key without a version
+            { name: 'SERVICEBUS_NAMESPACE', value: '${bus.name}.servicebus.windows.net' } // as the extractor gets them
+            { name: 'STORAGE_ACCOUNT_URL', value: storage.properties.primaryEndpoints.blob }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 1 // ADR-0004: at most one replica
+        rules: [
+          {
+            name: 'http'
+            http: { metadata: { concurrentRequests: '10' } } // a starting value
+          }
+        ]
+      }
+    }
+  }
+  dependsOn: [apiVaultSecrets, apiVaultCrypto, apiKeys, apiIncoming, apiText, apiClean, apiCheck, apiStatus, apiMetrics, sweeperCheck, sweeperExtract, sqlAzureServices]
+}
+
+// The migration job (ADR-0004, point 4): the EF bundle, then the database users. Started by the Deploy workflow
+// after each deployment; it signs in as the SQL server's admin. The workflow waits for it and stops when it fails.
+resource migrate 'Microsoft.App/jobs@2025-01-01' = {
+  name: 'caj-${name}-migrate'
+  location: location
+  identity: { type: 'UserAssigned', userAssignedIdentities: { '${migrateId.id}': {} } }
+  properties: {
+    environmentId: environment.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Manual'
+      replicaTimeout: 1800 // seconds; a starting value, long enough for a database that resumes from its pause
+      replicaRetryLimit: 0 // a failed migration is not repeated by itself
+      manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+    }
+    template: {
+      containers: [
+        {
+          name: 'migrate'
+          image: migrateImage
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: [
+            { name: 'ConnectionStrings__Sql', value: 'Server=tcp:${sql.properties.fullyQualifiedDomainName},1433;Database=${sqlDb.name};Authentication=Active Directory Managed Identity;User Id=${migrateId.properties.clientId};Encrypt=True' }
+            { name: 'DatabaseUsers__Api__Name', value: apiId.name }
+            { name: 'DatabaseUsers__Api__ClientId', value: apiId.properties.clientId }
+            { name: 'DatabaseUsers__Sweeper__Name', value: sweeperId.name }
+            { name: 'DatabaseUsers__Sweeper__ClientId', value: sweeperId.properties.clientId }
+          ]
+        }
+      ]
+    }
+  }
+  dependsOn: [sqlAzureServices]
+}
+
 output storageAccountUrl string = storage.properties.primaryEndpoints.blob
 output serviceBusNamespace string = '${bus.name}.servicebus.windows.net'
 output documentIntelligenceEndpoint string = documentIntelligence.properties.endpoint
@@ -581,3 +872,7 @@ output openAiDeployment string = model.name
 output evalsClientId string = evalsId.properties.clientId
 output smokeClientId string = smokeId.properties.clientId
 output smokeUserId string = smokeUserId
+output apiFqdn string = api.properties.configuration.ingress.fqdn
+output apiAppName string = api.name
+output migrateJobName string = migrate.name
+output logAnalyticsCustomerId string = logs.properties.customerId // an id of the workspace, not a key
