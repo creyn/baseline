@@ -148,7 +148,7 @@ The first import of a day makes the row with `MERGE … WITH (HOLDLOCK)`, so two
 
 ## Sweeper
 
-The only code that works across users ([ADR-0010](adr/0010-identity-users-and-consent.md), point 6; [ADR-0005](adr/0005-asynchronous-import-pipeline.md), point 7). Its database user is a member of the role `sweeper`, which has **no right on any table**. It may only execute the procedures of the schema `sweeper`, which is owned by `dbo`, so ownership chaining lets them reach the tables. Row-Level Security lets the role through, and only through them. The procedures take the thresholds as arguments: the age and the number of resends live in the code that calls them, not in SQL.
+The only code that works across users ([ADR-0010](adr/0010-identity-users-and-consent.md), point 6; [ADR-0005](adr/0005-asynchronous-import-pipeline.md), point 7). Its database user is a member of the role `sweeper`, which has **no right on any table**. It may only execute the procedures of the schema `sweeper`, which is owned by `dbo`, so ownership chaining lets them reach the tables. Row-Level Security lets the role through, and only through them. **The roles `api` and `sweeper` never share a user:** an API identity in both would see every user on every request. The script that makes a database user (`DatabaseUsers.CreateSql`) stops when the user is already a member of the other role, and the API refuses to start when `IS_MEMBER('sweeper')` is 1 on its own connection. The procedures take the thresholds as arguments: the age and the number of resends live in the code that calls them, not in SQL.
 
 | Procedure | What it does |
 |---|---|

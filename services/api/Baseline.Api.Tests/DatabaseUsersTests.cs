@@ -48,6 +48,20 @@ public sealed class DatabaseUsersTests
     }
 
     [Theory]
+    [InlineData(DatabaseUsers.ApiRole, DatabaseUsers.SweeperRole)]
+    [InlineData(DatabaseUsers.SweeperRole, DatabaseUsers.ApiRole)]
+    public void A_member_of_the_other_role_stops_the_script_before_anything_is_made(string role, string otherRole)
+    {
+        var sql = DatabaseUsers.CreateSql("baseline-x", ClientId, role);
+
+        var guard = $"WHERE r.name = N'{otherRole}' AND m.name = N'baseline-x')";
+        Assert.Contains(guard, sql);
+        Assert.Contains($"THROW {DatabaseUsers.OtherRoleError}", sql);
+        Assert.True(sql.IndexOf(guard, StringComparison.Ordinal) < sql.IndexOf("CREATE USER", StringComparison.Ordinal));
+        Assert.True(sql.IndexOf(guard, StringComparison.Ordinal) < sql.IndexOf("ADD MEMBER", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("api")]
     [InlineData("sweeper")]
     public void Both_roles_are_accepted(string role)

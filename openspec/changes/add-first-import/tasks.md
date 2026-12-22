@@ -36,7 +36,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 
 ## 6. Sign-in and consent
 
-- [ ] 6.1 OpenID Connect with the certificate from Key Vault; `/signin` with a safe return path, `/signout`; sign-in runs before `TelemetryIdsMiddleware` (task 3.3), and a test checks `userId` on the request span and the log entry
+- [ ] 6.1 OpenID Connect with the certificate from Key Vault; `/signin` with a safe return path, `/signout`; sign-in runs before `TelemetryIdsMiddleware` (task 3.3), and a test checks `userId` on the request span and the log entry; sign-in is the API's first SQL connection, so the API wires `AddBaselineDatabase` here, checks `IS_MEMBER('sweeper') = 0` on its own connection at startup and refuses to start otherwise (`api` and `sweeper` never share a user)
 - [ ] 6.2 The session cookie, Data Protection keys in `keys` wrapped by Key Vault
 - [ ] 6.3 `GET /api/me`, `POST /api/consent` (idempotent, also at once), the cookie issued again with `userId`; 401 and 403 rules; `Consent:CurrentVersion` and its test against the locale file
 - [ ] 6.4 Antiforgery on every state-changing call and `POST /signout` (task 7.3 of the archived add-review-screen)

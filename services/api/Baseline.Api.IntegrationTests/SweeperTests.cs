@@ -112,6 +112,49 @@ public sealed class SweeperTests(SqlServerFixture sql) : IClassFixture<SqlServer
         }
     }
 
+    /// <summary>
+    /// Run, not only parsed: the check of the other role comes first, so a user made <c>WITHOUT LOGIN</c> reaches it.
+    /// The user is left in its first role only, and nothing else runs.
+    /// </summary>
+    [Theory]
+    [InlineData(DatabaseUsers.ApiRole, DatabaseUsers.SweeperRole)]
+    [InlineData(DatabaseUsers.SweeperRole, DatabaseUsers.ApiRole)]
+    public async Task A_member_of_one_role_is_refused_the_other(string member, string asked)
+    {
+        var name = "baseline-" + Guid.NewGuid().ToString("N")[..12];
+        await using var db = sql.NewContext();
+        var connection = await Open(db);
+        await Execute(connection, $"CREATE USER [{name}] WITHOUT LOGIN; ALTER ROLE [{member}] ADD MEMBER [{name}];");
+        try
+        {
+            var error = await Assert.ThrowsAsync<SqlException>(
+                () => Execute(connection, DatabaseUsers.CreateSql(name, Guid.NewGuid(), asked)));
+            Assert.Equal(DatabaseUsers.OtherRoleError, error.Number);
+
+            await using var roles = connection.CreateCommand();
+            roles.CommandText = """
+                SELECT r.name FROM sys.database_role_members rm
+                JOIN sys.database_principals r ON r.principal_id = rm.role_principal_id
+                JOIN sys.database_principals m ON m.principal_id = rm.member_principal_id
+                WHERE m.name = @name
+                """;
+            roles.Parameters.AddWithValue("@name", name);
+            var names = new List<string>();
+            await using (var reader = await roles.ExecuteReaderAsync())
+            {
+                while (await reader.ReadAsync())
+                {
+                    names.Add(reader.GetString(0));
+                }
+            }
+            Assert.Equal(new[] { member }, names);
+        }
+        finally
+        {
+            await Execute(connection, $"ALTER ROLE [{member}] DROP MEMBER [{name}]; DROP USER [{name}];");
+        }
+    }
+
     [Fact]
     public async Task Stuck_versions_of_two_users_are_found_and_nothing_else()
     {
@@ -266,6 +309,13 @@ public sealed class SweeperTests(SqlServerFixture sql) : IClassFixture<SqlServer
         {
             return error.Number;
         }
+    }
+
+    private static async Task Execute(SqlConnection connection, string text)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = text;
+        await command.ExecuteNonQueryAsync();
     }
 
     // The connection is the context's own, so it is closed with the context. EF's interceptor does not run for a
