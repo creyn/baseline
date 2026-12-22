@@ -23,9 +23,12 @@ RUN dotnet restore Baseline.Api/Baseline.Api.csproj --locked-mode
 COPY services/api/Baseline.Api ./Baseline.Api
 RUN dotnet publish Baseline.Api/Baseline.Api.csproj -c Release --no-restore -o /out
 
-# The migration bundle: framework-dependent, so it runs on the aspnet image. The EF tool comes from the tool manifest
-# (a pinned version; a manifest has no lock file). The bundle goes into the migrate stage only, never into the API.
-# The publish above has built Release, so --no-build finds it.
+# The migration bundle, in its own stage, so the API's image neither builds it nor needs the EF tool. Framework-
+# dependent, so it runs on the aspnet image. The EF tool comes from the tool manifest (a pinned version; a manifest
+# has no lock file). To check in the CI log: whether the bundle's generated project restores packages outside the
+# lock file; if so, it is a second exception next to the tool manifest. The publish above has built Release, so
+# --no-build finds it.
+FROM build AS bundle
 COPY .config/dotnet-tools.json /src/.config/
 RUN dotnet tool restore \
     && dotnet ef migrations bundle --project Baseline.Api/Baseline.Api.csproj --configuration Release --no-build --output /bundle/efbundle --force
@@ -35,7 +38,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d114203
 LABEL org.opencontainers.image.source=https://github.com/creyn/baseline
 WORKDIR /app
 COPY --from=build /out ./
-COPY --from=build /bundle/efbundle ./efbundle
+COPY --from=bundle /bundle/efbundle ./efbundle
 COPY --chmod=755 services/api/migrate.sh ./migrate.sh
 USER $APP_UID
 ENTRYPOINT ["/app/migrate.sh"]

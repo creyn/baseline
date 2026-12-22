@@ -145,6 +145,18 @@ jobs:
             echo "efbundle is in the API image."
             exit 1
           fi
+          # The bundle runs on the aspnet image, and the command is reached inside the real image: without
+          # settings it must refuse with exit code 1 and name a missing setting.
+          docker run --rm --entrypoint /app/efbundle migrate:ci --help > /dev/null
+          set +e
+          out="$(docker run --rm --entrypoint dotnet migrate:ci /app/Baseline.Api.dll database-users 2>&1)"
+          code=$?
+          set -e
+          echo "$out"
+          if [ "$code" -ne 1 ] || ! echo "$out" | grep -q "is required"; then
+            echo "database-users did not refuse missing settings (exit code $code)."
+            exit 1
+          fi
 
   evals-offline:
     name: Extraction evals (offline)
