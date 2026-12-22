@@ -582,8 +582,9 @@ resource evalsAoai 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 // The smoke test: writes clean and reads text under the test user's path only (G3), sends to extract.
 // The conditions limit data actions only. Storage Blob Data Contributor also allows deleting the container
-// itself (a management action); a data-only custom role needs rights the deploying identity does not have
-// (ADR-0019, consequences).
+// itself (a management action). A data-only custom role needs rights the deploying identity does not have;
+// infra/subscription.bicep makes one for the API ("Baseline blob delete"), and a smoke role of that kind could
+// be made the same way. The lock on the storage account blocks deleting the account itself (ADR-0019, consequences).
 var smokePath = '${smokeUserId}/'
 var smokeCleanCondition = '((!(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read\'}) AND !(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write\'}) AND !(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action\'}) AND !(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete\'})) OR (@Resource[Microsoft.Storage/storageAccounts/blobServices/containers/blobs:path] StringStartsWith \'${smokePath}\'))'
 var smokeTextCondition = '((!(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read\'})) OR (@Resource[Microsoft.Storage/storageAccounts/blobServices/containers/blobs:path] StringStartsWith \'${smokePath}\'))'
@@ -638,10 +639,19 @@ resource apiKeys 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.blobContributor) }
 }
 
+// incoming: write and delete only (the spec); the checker reads there. Blob Data Contributor, minus the read action.
+var apiIncomingCondition = '(!(ActionMatches{\'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read\'}))'
+
 resource apiIncoming 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: incoming
   name: guid(incoming.id, apiId.id, roles.blobContributor)
-  properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.blobContributor) }
+  properties: {
+    principalId: apiId.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.blobContributor)
+    condition: apiIncomingCondition
+    conditionVersion: '2.0'
+  }
 }
 
 // text: read and delete only. Storage Blob Data Contributor, minus the two data actions that write a blob.
@@ -684,7 +694,7 @@ resource apiMetrics 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   properties: { principalId: apiId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.metricsPublisher) }
 }
 
-// The sweeper: send on check and extract, telemetry. Its database user is made by the migration job. The migration
+// The sweeper: send on check and extract. Its database user is made by the migration job. The migration
 // job's identity has no role here: it is the SQL server's admin and nothing else.
 resource sweeperCheck 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: checkQueue
@@ -696,12 +706,6 @@ resource sweeperExtract 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: extractQueue
   name: guid(extractQueue.id, sweeperId.id, roles.busSender)
   properties: { principalId: sweeperId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.busSender) }
-}
-
-resource sweeperMetrics 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: insights
-  name: guid(insights.id, sweeperId.id, roles.metricsPublisher)
-  properties: { principalId: sweeperId.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.metricsPublisher) }
 }
 
 // ------------------------------------------------------------------ Container Apps (ADR-0004: scale to zero)
@@ -803,6 +807,8 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString } // an address, not a key: local auth is off
             { name: 'ConnectionStrings__Sql', value: 'Server=tcp:${sql.properties.fullyQualifiedDomainName},1433;Database=${sqlDb.name};Authentication=Active Directory Managed Identity;User Id=${apiId.properties.clientId};Encrypt=True' }
             { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
+            { name: 'DataProtection__BlobUri', value: '${storage.properties.primaryEndpoints.blob}${keys.name}' } // the keys container
+            { name: 'DataProtection__KeyUri', value: dataProtectionKey.properties.keyUri } // the key without a version
             { name: 'SERVICEBUS_NAMESPACE', value: '${bus.name}.servicebus.windows.net' } // as the extractor gets them
             { name: 'STORAGE_ACCOUNT_URL', value: storage.properties.primaryEndpoints.blob }
           ]
@@ -820,7 +826,7 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
       }
     }
   }
-  dependsOn: [apiVaultSecrets, apiVaultCrypto, apiKeys, apiIncoming, apiText, apiClean, apiCheck, apiStatus, apiMetrics, sweeperCheck, sweeperExtract, sweeperMetrics, sqlAzureServices]
+  dependsOn: [apiVaultSecrets, apiVaultCrypto, apiKeys, apiIncoming, apiText, apiClean, apiCheck, apiStatus, apiMetrics, sweeperCheck, sweeperExtract, sqlAzureServices]
 }
 
 // The migration job (ADR-0004, point 4): the EF bundle, then the database users. Started by the Deploy workflow

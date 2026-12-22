@@ -33,15 +33,15 @@ The deploying identity, the resource group (in Sweden Central; the Bicep allows 
 
 **The SQL database.** The free offer gives 100,000 vCore seconds, 32 GB of data and 32 GB of backup per database per month (Microsoft Learn, "Deploy Azure SQL Database for free", checked 2026-12-22). When it runs out, the database pauses until the next month (`freeLimitExhaustionBehavior: AutoPause`) instead of billing. A free database pauses after 15 minutes without a connection, and the delay cannot be changed, so the first call after a pause waits while it resumes. The template reference says `useFreeLimit` is allowed on one database per subscription; the article says up to 10. To check which one is true.
 
-**Migrations and the API's image.** Each deployment gives the Bicep the API's current image and the migration job's new one, starts the job and waits (at most 35 minutes, a starting value). Only when it succeeded does the workflow update the API to its new image. When the job fails, the workflow stops and the old API keeps serving; the job's output is in Log Analytics (`ContainerAppConsoleLogs_CL`). After the update the workflow calls `GET /api/health` ([api_smoke.py](../tools/smoke/api_smoke.py): the status, the body and the security headers, retried for 3 minutes of cold start, a starting value). Then it checks that the call reached Application Insights as a request (`AppRequests`, within 10 minutes, a starting value). A failure there means the API answers but its telemetry is lost: look at the API's identity and its role Monitoring Metrics Publisher.
+**Migrations and the API's image.** Each deployment gives the Bicep the API's current image and the migration job's new one, starts the job and waits (at most 35 minutes, a starting value). Only when it succeeded does the workflow update the API to its new image and wait (10 minutes, a starting value) until the new revision is ready and has all the traffic, so the smoke test cannot meet the old one. When the job fails, the workflow stops and the old API keeps serving; the job's output is in Log Analytics (`ContainerAppConsoleLogs_CL`). After the update the workflow calls `GET /api/health` ([api_smoke.py](../tools/smoke/api_smoke.py): the status, the body and the security headers, retried for 3 minutes of cold start, a starting value). Then it checks that the call reached Application Insights as a request (`AppRequests`, only requests after the smoke step started, within 10 minutes, a starting value). A failure there means the API answers but its telemetry is lost: look at the API's identity and its role Monitoring Metrics Publisher.
 
 Compile and lint without Azure: `az bicep build --file infra/main.bicep` and the same for `infra/subscription.bicep` (which also compiles `locks.bicep` and `pause-roles.bicep`).
 
 ## The API, SQL and Key Vault (openspec change add-first-import)
 
-**Set up, once.** In this order. The owner needs Owner or User Access Administrator on the subscription for the first and the third step.
+**Set up, once.** In this order. The owner needs Owner or User Access Administrator on the subscription for steps 1 and 3. `subscription.bicep` runs in two passes, also on a fresh group: `main.bicep` needs its custom roles, and its pause assignments, locks and budget need what `main.bicep` makes. The parameter `resourcesExist` (default false) switches the second part on.
 
-1. **Before the Deploy workflow runs the new `main.bicep`**, run `subscription.bicep`, so that the custom role "Baseline blob delete" exists (the deployment assigns it, and fails with `RoleDefinitionDoesNotExist` otherwise):
+1. **First pass, before the Deploy workflow runs the new `main.bicep`:** only the custom roles, so that "Baseline blob delete" exists (the deployment assigns it, and fails with `RoleDefinitionDoesNotExist` otherwise; if it does, wait a few minutes and run the workflow again):
 
 ```sh
 az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<production group> budgetStartDate=$(date +%Y-%m-01)
@@ -53,13 +53,15 @@ az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourc
 gh workflow run deploy.yml -R creyn/baseline --ref main
 ```
 
-3. **After that deployment** has made the SQL server and the Key Vault, run step 1 again with the locks on (the same command, plus `createLocks=true`). Run it again like this whenever `subscription.bicep` changes. A lock that was made by hand on the storage account earlier stays; the two do no harm together.
+3. **Second pass, after that deployment** has made the SQL server, the Key Vault and `la-baseline-pause`: everything, with the locks, the pause assignments and the budget. Run it again like this whenever `subscription.bicep` changes. A lock that was made by hand on the storage account earlier stays; the two do no harm together.
 
 ```sh
-az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<production group> budgetStartDate=$(date +%Y-%m-01) createLocks=true
+az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<production group> budgetStartDate=$(date +%Y-%m-01) resourcesExist=true
 ```
 
-To remove a protected resource, delete its lock by hand first.
+To remove a protected resource, delete its lock by hand first. The lock on the storage account also stops anyone from deleting the account.
+
+**A first deployment.** The Deploy workflow creates the API app with its new image before the migration job has ever run. That is harmless while the API does not touch SQL at its start. Once it does (task 6.1 of the change), a fresh environment must expect a failed first start, or the app must be created with the previous image.
 
 **To check on the first deployment:**
 - The SQL server's Entra admin takes the client id of `id-baseline-migrate` as `sid`. Microsoft documents the application id for an application admin; if the migration job cannot sign in, try the object id.
@@ -91,10 +93,10 @@ The pause deletes no resource group and no data. A second run does no harm. Cont
 az provider register -n Microsoft.Logic
 ```
 
-2. After the Deploy workflow has deployed `la-baseline-pause`, run (needs Owner or User Access Administrator on the subscription, because the deploying identity cannot create roles):
+2. After the Deploy workflow has deployed `la-baseline-pause`, run `subscription.bicep` with `resourcesExist=true` (needs Owner or User Access Administrator on the subscription, because the deploying identity cannot create roles). The command is the second pass of "The API, SQL and Key Vault" above; the budget and the pause assignments are made only by that pass:
 
 ```sh
-az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<production group> budgetStartDate=$(date +%Y-%m-01)
+az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<production group> budgetStartDate=$(date +%Y-%m-01) resourcesExist=true
 ```
 
 Run step 2 again only when `subscription.bicep` changes. Notes:

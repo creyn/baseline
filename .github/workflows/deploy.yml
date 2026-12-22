@@ -85,7 +85,10 @@ jobs:
     needs: image
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 75 # the migration job may take 35 minutes, the telemetry check 10
+    # The worst case of the waits, in minutes (starting values): 35 migration job + 10 new revision + 3 API smoke +
+    # 10 telemetry + 20 extractor smoke (role waits and its own timeout)
+    # + 17 for the Bicep, the installs and the rest = 95. 110 leaves a margin.
+    timeout-minutes: 110
     permissions:
       contents: read
       id-token: write
@@ -117,14 +120,21 @@ jobs:
             echo "::error::The AI services are paused by the cost limit (ADR-0024). Nothing was deployed. Resume on purpose with: gh workflow run deploy.yml -R creyn/baseline --ref main"
             exit 1
           fi
-      # `az containerapp` and `az monitor log-analytics` are extensions of the Azure CLI. To check: pin their versions.
+      # `az containerapp` and `az monitor log-analytics` are extensions of the Azure CLI. Pinned to the newest
+      # version without a beta tag in the public extension index (azcliextensionsync.blob.core.windows.net/index1/index.json),
+      # checked 2026-12-22. The index marks every version as preview, and newer 1.x versions of containerapp are
+      # betas only. To check on the first run that both install on the runner's CLI (containerapp 0.3.55 needs CLI 2.62.0 or newer).
+      # Dependabot does not update these: move them by hand.
       - name: Azure CLI extensions
         run: |
-          az extension add --name containerapp --only-show-errors
-          az extension add --name log-analytics --only-show-errors
+          az extension add --name containerapp --version 0.3.55 --only-show-errors
+          az extension add --name log-analytics --version 0.2.2 --only-show-errors
       # The Bicep gets the API's current image, so deploying it never changes the API's image: that happens only
       # after the migration job succeeded. Before the first deployment the app does not exist: use the new image.
       # A failed read fails the job; an app that is not there is an empty list.
+      # On a first deployment the app is created with the new image before the job has ever run. That is harmless
+      # while the API does not touch SQL at its start. Once it does (task 6.1), a fresh environment must expect a
+      # failed first start, or the app must be created with the previous image.
       - name: The API's current image
         id: current
         env:
@@ -153,7 +163,7 @@ jobs:
           {
             echo "### Deployed"
             echo "- extractor image: ${{ needs.image.outputs.image }}"
-            echo "- API image: ${{ needs.image.outputs.api }}"
+            echo "- target API image (after the migrations): ${{ needs.image.outputs.api }}"
             echo "- migration image: ${{ needs.image.outputs.migrate }}"
             echo "- API: https://${{ steps.deploy.outputs.apiFqdn }}"
             echo "- evals identity client id: ${{ steps.deploy.outputs.evalsClientId }}"
@@ -192,28 +202,63 @@ jobs:
           APP: ${{ steps.deploy.outputs.apiAppName }}
           IMAGE: ${{ needs.image.outputs.api }}
         run: az containerapp update -g "$GROUP" -n "$APP" --image "$IMAGE" --query properties.latestRevisionName -o tsv
+      # The smoke test must not meet the old revision: wait until the latest revision is the ready one and has all
+      # the traffic. Single revision mode moves the traffic when the new revision is ready.
+      - name: Wait for the new revision
+        env:
+          GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          APP: ${{ steps.deploy.outputs.apiAppName }}
+          WAIT_SECONDS: '600' # 10 minutes, a starting value
+        run: |
+          deadline=$((SECONDS + WAIT_SECONDS))
+          while true; do
+            latest=$(az containerapp show -g "$GROUP" -n "$APP" --query properties.latestRevisionName -o tsv)
+            ready=$(az containerapp show -g "$GROUP" -n "$APP" --query properties.latestReadyRevisionName -o tsv)
+            # The weight of the traffic entry that names the latest revision, by name or by latestRevision (to check: which one the service fills).
+            weight=$(az containerapp show -g "$GROUP" -n "$APP" \
+              --query "properties.configuration.ingress.traffic[?revisionName=='$latest' || latestRevision].weight | [0]" -o tsv)
+            echo "Latest revision: $latest, ready: ${ready:-none}, traffic weight: ${weight:-none}"
+            if [ -n "$latest" ] && [ "$latest" = "$ready" ] && [ "$weight" = "100" ]; then break; fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::The new API revision ($latest) was not ready with all the traffic within ${WAIT_SECONDS} s (ready: ${ready:-none}). Look at the revision's system logs in Log Analytics (ContainerAppSystemLogs_CL)."
+              exit 1
+            fi
+            sleep 15
+          done
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       # The API step of the smoke test: GET /api/health and the security headers. Needs no sign-in.
+      # The start time (UTC) goes to the telemetry check, which counts only requests after it.
       - name: API smoke test
+        id: api_smoke
         env:
           HOST: ${{ steps.deploy.outputs.apiFqdn }}
-        run: python tools/smoke/api_smoke.py --host "$HOST" --wait 180 # a cold start; 180 s is a starting value
-      # The API's telemetry reached Application Insights: the health call above must show as a request. Signed in
-      # as the deploying identity, which reads the workspace. Ingestion takes minutes (a starting value: 10 minutes).
+        run: |
+          echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          python tools/smoke/api_smoke.py --host "$HOST" --wait 180 # a cold start; 180 s is a starting value
+      # The API's telemetry reached Application Insights: a request to /api/health after the step above started.
+      # Signed in as the deploying identity, which reads the workspace. Ingestion takes minutes (a starting value: 10 minutes).
+      # Only a missing AppRequests table (nothing ingested yet) is "not yet"; any other error fails at once.
       - name: Telemetry check
         env:
           WORKSPACE: ${{ steps.deploy.outputs.logAnalyticsCustomerId }}
+          STARTED: ${{ steps.api_smoke.outputs.started }}
           WAIT_SECONDS: '600'
         run: |
-          query="AppRequests | where TimeGenerated > ago(15m) | where Name has '/api/health' | summarize n = count()"
+          query="AppRequests | where TimeGenerated > datetime($STARTED) | where Url endswith '/api/health' | summarize n = count()"
           deadline=$((SECONDS + WAIT_SECONDS))
           while true; do
-            # An error (for example a table that does not exist before the first request) counts as "not yet".
-            n=$(az monitor log-analytics query -w "$WORKSPACE" --analytics-query "$query" --query "[0].n" -o tsv 2>/dev/null || echo 0)
-            echo "Requests to /api/health in the last 15 minutes: ${n:-0}"
-            if [ "${n:-0}" -gt 0 ] 2>/dev/null; then break; fi
+            if n=$(az monitor log-analytics query -w "$WORKSPACE" --analytics-query "$query" --query "[0].n" -o tsv 2>query.err); then
+              echo "Requests to /api/health since $STARTED: ${n:-0}"
+              if [ "${n:-0}" -gt 0 ]; then break; fi
+            elif grep -qi "AppRequests" query.err && grep -qiE "failed to resolve|not found|does not exist|SEM0100" query.err; then
+              echo "AppRequests does not exist yet: nothing ingested so far" # to check: the wording of this error
+            else
+              cat query.err
+              echo "::error::The query failed (see above). It is not a missing table, so the check stops."
+              exit 1
+            fi
             if [ "$SECONDS" -ge "$deadline" ]; then
               echo "::error::No request to /api/health reached Application Insights within ${WAIT_SECONDS} s. The API answers, so its telemetry is lost: check that the API's identity (AZURE_CLIENT_ID) has the role Monitoring Metrics Publisher on Application Insights."
               exit 1

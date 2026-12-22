@@ -1,10 +1,11 @@
-// What the deploying identity cannot make: custom roles, a budget (ADR-0024) and resource locks (ADR-0004, point 6).
-// Run by the owner, and again only when this file changes. The owner needs Owner or User Access Administrator on
-// the subscription. Two runs for the change add-first-import (infra/README.md, "Set up, once"):
-//   1. before the Deploy workflow runs it, so that the role "Baseline blob delete" exists:
+// What the deploying identity cannot make: custom roles, their assignments, locks (ADR-0004, point 6) and a budget
+// (ADR-0024). Run by the owner, and again only when this file changes. The owner needs Owner or User Access
+// Administrator on the subscription. Two passes, because main.bicep needs the custom roles and the assignments,
+// locks and budget need what main.bicep makes (infra/README.md, "Set up, once"):
+//   1. roles only, before the Deploy workflow runs main.bicep (also on a fresh group):
 //      az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<group> budgetStartDate=$(date +%Y-%m-01)
-//   2. after that deployment, when the SQL server and the Key Vault exist, with the locks:
-//      az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<group> budgetStartDate=$(date +%Y-%m-01) createLocks=true
+//   2. everything, once main.bicep has been deployed (and again whenever this file changes):
+//      az deployment sub create -l swedencentral -f infra/subscription.bicep -p resourceGroupName=<group> budgetStartDate=$(date +%Y-%m-01) resourcesExist=true
 targetScope = 'subscription'
 
 @description('The production resource group (the one the Deploy workflow deploys to).')
@@ -16,8 +17,8 @@ param budgetAmount int = 15
 @description('First day of the current month, as yyyy-MM-dd. A start in the past must be within the current month.')
 param budgetStartDate string
 
-@description('Whether to put the CanNotDelete locks on the storage account, the SQL server and the Key Vault. Off for the first run, because the SQL server and the Key Vault do not exist before the first deployment of main.bicep; on for every run after it.')
-param createLocks bool = false
+@description('Whether main.bicep has made its resources. Off for the first pass: only the custom roles, which main.bicep needs. On for every run after the first deployment: also the assignments of the pause roles (they need la-baseline-pause), the locks (they need the storage account, the SQL server and the Key Vault) and the budget (it needs the action groups).')
+param resourcesExist bool = false
 
 var name = 'baseline'
 var groupId = subscriptionResourceId('Microsoft.Resources/resourceGroups', resourceGroupName)
@@ -84,7 +85,7 @@ resource blobDeleteRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   }
 }
 
-module assignments 'pause-roles.bicep' = {
+module assignments 'pause-roles.bicep' = if (resourcesExist) {
   name: 'pause-roles'
   scope: resourceGroup(resourceGroupName)
   params: {
@@ -95,7 +96,7 @@ module assignments 'pause-roles.bicep' = {
 
 // CanNotDelete on the three stores (ADR-0004, point 6). Contributor excludes writing locks, so the owner makes them.
 // Deleting one of these needs its lock removed by hand first.
-module locks 'locks.bicep' = if (createLocks) {
+module locks 'locks.bicep' = if (resourcesExist) {
   name: 'locks'
   scope: resourceGroup(resourceGroupName)
 }
@@ -105,7 +106,7 @@ module locks 'locks.bicep' = if (createLocks) {
 var ownerGroup = resourceId(subscription().subscriptionId, resourceGroupName, 'Microsoft.Insights/actionGroups', 'ag-${name}-owner')
 var pauseGroup = resourceId(subscription().subscriptionId, resourceGroupName, 'Microsoft.Insights/actionGroups', 'ag-${name}-pause')
 
-resource budget 'Microsoft.Consumption/budgets@2024-08-01' = { // to check: 2026-06-01 is the latest; CI shows whether the Bicep types know it
+resource budget 'Microsoft.Consumption/budgets@2024-08-01' = if (resourcesExist) { // to check: 2026-06-01 is the latest; CI shows whether the Bicep types know it
   name: 'budget-${name}'
   properties: {
     category: 'Cost'
