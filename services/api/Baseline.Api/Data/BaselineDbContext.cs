@@ -3,7 +3,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Baseline.Api.Data;
 
 /// <summary>
-/// The database of docs/data-model.md. No Row-Level Security yet: it comes with its own change (task 4.2).
+/// The database of docs/data-model.md. Row-Level Security is in the migration RowLevelSecurity; the user comes from
+/// <see cref="SessionContextInterceptor"/>.
 /// </summary>
 public sealed class BaselineDbContext(DbContextOptions<BaselineDbContext> options) : DbContext(options)
 {

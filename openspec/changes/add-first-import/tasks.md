@@ -22,7 +22,7 @@ One pull request per group, in this order. Each starts with its reviewer run and
 ## 4. SQL
 
 - [x] 4.1 EF Core model of `docs/data-model.md` plus `User`, `Consent`, `DailyUsage`; the first migration
-- [ ] 4.2 Row-Level Security: predicate functions (by `UserId`; `User` by `Id` or `ExternalId`; the `sweeper` role), filter and block predicates, the connection interceptor
+- [x] 4.2 Row-Level Security: predicate functions (by `UserId`; `User` by `Id` or `ExternalId`; the `sweeper` role), filter and block predicates, the connection interceptor
 - [ ] 4.3 The `sweeper` role, its stored procedures, and the database users created from object ids
 - [ ] 4.4 CI: migrations on an empty SQL Server container; the isolation test (G3) and the sweeper role test
 - [x] 4.5 `docs/data-model.md`: the new tables
